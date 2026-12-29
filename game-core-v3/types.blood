@@ -1,0 +1,327 @@
+namespace game.core_v3
+
+pub const ABI_VERSION: u32 = 3
+pub const RULES_VERSION: u32 = 3
+pub const CONTENT_VERSION: u32 = 1
+pub const MAX_COMMANDS: u32 = 160
+pub const MAX_ACTION_CODE: u32 = 127
+pub const MAX_PARAMETER: u32 = 100
+pub const OBSERVE_WORDS: u32 = 64
+pub const HISTORY_RECORD_WORDS: u32 = 8
+pub const MAX_LEGAL_ACTIONS: u32 = 56
+
+pub const EVENT_STREAM: u64 = 0x4556_454e
+pub const OUTCOME_STREAM: u64 = 0x4f55_5443
+
+pub const FAILURE_NONE: u32 = 0
+pub const FAILURE_TOO_MANY_COMMANDS: u32 = 1
+pub const FAILURE_INVALID_ACTION: u32 = 2
+pub const FAILURE_INVALID_PARAMETER: u32 = 3
+pub const FAILURE_ILLEGAL_ACTION: u32 = 4
+pub const FAILURE_STALE_REVISION: u32 = 5
+pub const FAILURE_INVALID_OUTPUT: u32 = 6
+
+@derive(Copy, Eq, Show)
+pub enum Phase {
+    Planning
+    Launch
+    Transit
+    LunarApproach
+    Descent
+    SurfaceEva
+    AirlockEvent
+    Ascent
+    EarthReturn
+    Debrief
+}
+
+@derive(Copy, Eq, Show)
+pub enum MissionProfile {
+    MarginFirst
+    ScienceForward
+}
+
+@derive(Copy, Eq, Show)
+pub enum PressurePlan {
+    RepeatCycleTest
+    AcceptOperatingLimit
+}
+
+@derive(Copy, Eq, Show)
+pub enum CargoPlan {
+    SealKit
+    VolatilesInstrument
+}
+
+@derive(Copy, Eq, Show)
+pub enum ReturnPolicy {
+    Protected
+    Extended
+}
+
+@derive(Copy, Eq, Show)
+pub enum PendingEvent {
+    None
+    NavigationResidual
+    AirlockSealContamination
+}
+
+@derive(Copy, Eq, Show)
+pub enum NavResolution {
+    None
+    CorrectNow
+    GatherObservation
+    ProtectFreeReturn
+}
+
+@derive(Copy, Eq, Show)
+pub enum DescentTarget {
+    Primary
+    Alternate
+}
+
+@derive(Copy, Eq, Show)
+pub enum LandingQuality {
+    Unknown
+    Precision
+    Safe
+    Hard
+}
+
+@derive(Copy, Eq, Show)
+pub enum Ending {
+    NotEnded
+    CompleteSuccess
+    QualifiedSuccess
+    SafePartial
+    MissionFailure
+}
+
+@derive(Copy, Eq, Show)
+pub enum DebriefCause {
+    None
+    FullObjectivesPreserved
+    MarginsReduced
+    AirlockIsolated
+    SafeAbort
+    VehicleLoss
+    CrewLoss
+    ReturnGateMissed
+    ObjectiveDeferred
+}
+
+@derive(Copy, Eq, Show)
+pub enum Action {
+    PlanningProfileMargin
+    PlanningProfileScience
+    PlanningPressureRepeat
+    PlanningPressureAccept
+    PlanningCargoSealKit
+    PlanningCargoVolatiles
+    PlanningReturnProtected
+    PlanningReturnExtended
+    PlanningCommit
+    LaunchCheckout
+    TransitCommitTli
+    TransitAdvanceWatch
+    TransitNavCorrect
+    TransitNavGather
+    TransitNavFreeReturn
+    TransitContinueCoast
+    ApproachCapture
+    ApproachCommitLanding
+    DescentTargetPrimary
+    DescentTargetAlternate
+    DescentBrakingEfficient
+    DescentBrakingBalanced
+    DescentBrakingConservative
+    DescentHazardDivert
+    DescentHazardScan
+    DescentHazardContinue
+    DescentApproachCorrect
+    DescentApproachVertical
+    DescentApproachPreserve
+    DescentDustInertial
+    DescentDustReduce
+    DescentDustShift
+    DescentTouchdown
+    DescentFinalCorrection
+    DescentAbort
+    EvaBegin
+    EvaMoveNorth
+    EvaMoveEast
+    EvaMoveSouth
+    EvaMoveWest
+    EvaCollectSample
+    EvaDeployRelay
+    EvaCollectVolatiles
+    EvaCleanSuit
+    EvaReturnLander
+    EvaIngress
+    AirlockClean
+    AirlockIsolate
+    AirlockReserveGas
+    AirlockShorten
+    ReturnDeparture
+    ReturnRendezvous
+    ReturnTei
+    ReturnEntry
+    ReturnRecover
+    MissionAbortObjective
+}
+
+@derive(Copy, Eq, Show)
+pub struct Plan {
+    pub profile: MissionProfile
+    pub pressure: PressurePlan
+    pub cargo: CargoPlan
+    pub return_policy: ReturnPolicy
+    pub funding_credits: u64
+    pub schedule_days: u64
+}
+
+@derive(Eq, Show)
+pub struct Resources {
+    pub reserve_gas_g: u64
+    pub propellant_g: u64
+    pub energy_wh: u64
+    pub hardware_bp: u64
+    pub crew_bp: u64
+    pub science_points: u64
+    pub suit_oxygen_g: u64
+    pub suit_energy_wh: u64
+    pub dust_ppm: u64
+}
+
+@derive(Copy, Eq, Show)
+pub struct DescentState {
+    pub altitude_m: u64
+    pub vertical_speed_cm_s: u64
+    pub horizontal_speed_cm_s: u64
+    pub guidance_bp: u64
+    pub target_quality_bp: u64
+    pub leg_load_bp: u64
+    pub landing_quality: LandingQuality
+    pub target: DescentTarget
+    pub hazard_scanned: bool
+    pub final_correction_used: bool
+}
+
+@derive(Copy, Eq, Show)
+pub struct EvaState {
+    pub x: u32
+    pub y: u32
+    pub turns: u32
+    pub objectives: u32
+    pub current_objective: u32
+    pub surface_objectives_completed: u32
+}
+
+@derive(Copy, Eq, Show)
+pub struct AirlockState {
+    pub pressure_kpa: u32
+}
+
+@derive(Copy, Eq, Show)
+pub struct ReturnState {
+    pub step: u32
+}
+
+@derive(Copy, Eq, Show)
+pub struct LatestRecord {
+    pub event_code: u32
+    pub outcome_code: u32
+    pub event_draw_ppm: u64
+    pub outcome_draw_ppm: u64
+}
+
+@derive(Copy, Eq, Show)
+pub struct Debrief {
+    pub cause: DebriefCause
+    pub safety: u32
+    pub science: u32
+    pub cost: u32
+    pub schedule: u32
+    pub hardware: u32
+    pub risk: u32
+}
+
+@derive(Eq, Show)
+pub struct ActionRecord {
+    pub sequence: u64
+    pub phase_before: Phase
+    pub action_code: u32
+    pub parameter: u32
+    pub event_code: u32
+    pub outcome_code: u32
+    pub event_draw_ppm: u64
+    pub outcome_draw_ppm: u64
+    pub gas_after: u64
+    pub propellant_after: u64
+    pub digest_after: u64
+}
+
+@derive(Eq, Show)
+pub struct Session {
+    pub seed: u64
+    pub event_rng: Rng
+    pub outcome_rng: Rng
+    pub revision: u64
+    pub phase: Phase
+    pub substate: u32
+    pub pending_event: PendingEvent
+    pub plan: Plan
+    pub route_waypoint: u32
+    pub resources: Resources
+    pub descent: DescentState
+    pub eva: EvaState
+    pub airlock: AirlockState
+    pub ret: ReturnState
+    pub nav_resolution: NavResolution
+    pub nav_quality_bp: u64
+    pub nav_event_severity_bp: u64
+    pub transit_events_resolved: u32
+    pub transit_first_event: PendingEvent
+    pub free_return_protected: bool
+    pub relay_deployed: bool
+    pub airlock_isolated: bool
+    pub seal_defect_remaining: bool
+    pub landing_completed: bool
+    pub descent_aborted: bool
+    pub volatile_loaded: bool
+    pub surface_objectives_open: bool
+    pub return_gate_passed: bool
+    pub latest: LatestRecord
+    pub ending: Ending
+    pub debrief: Debrief
+    pub history: Vec<ActionRecord>
+}
+
+@derive(Copy, Eq, Show)
+pub struct Command {
+    pub expected_revision: u64
+    pub action_code: u32
+    pub parameter: u32
+}
+
+@derive(Copy, Eq, Show)
+pub enum ApplyError {
+    StaleRevision { expected: u64, actual: u64 }
+    InvalidAction
+    InvalidParameter
+    IllegalForPhase
+    IllegalState
+    InsufficientResources
+}
+
+@derive(Eq, Show)
+pub enum ApplyResult {
+    Accepted(Session)
+    Rejected { session: Session, error: ApplyError }
+}
+
+@derive(Eq, Show)
+pub enum ReplayResult {
+    Complete(Session)
+    Rejected { index: u64, session: Session, failure_code: u32 }
+}

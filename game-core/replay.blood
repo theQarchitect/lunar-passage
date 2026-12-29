@@ -1,0 +1,70 @@
+namespace game.core
+
+priv fn replay(seed: u64, move commands: Vec<Command>) -> ReplayResult {
+    let session = new_session(seed)
+    for i in 0..commands.len() {
+        let command = commands[i]
+        match apply(move session, command) {
+            .Accepted(next) => session = next
+            .Rejected { session: unchanged, error } => return .Rejected { index: i, session: unchanged, error }
+        }
+    }
+    .Complete(session)
+}
+
+priv fn commands_from_history(session: Session) -> Vec<Command> {
+    let commands: Vec<Command> = []
+    for record in session.history { commands.push(record.command) }
+    commands
+}
+
+pub fn action_from_code(code: u32) -> Option<Action> {
+    match code {
+        1 => .Some(.SetProfile(.MarginFirst))
+        2 => .Some(.SetProfile(.ScienceForward))
+        3 => .Some(.SetPressurePlan(.RepeatCycleTest))
+        4 => .Some(.SetPressurePlan(.AcceptOperatingLimit))
+        5 => .Some(.SetCargoPlan(.SealKit))
+        6 => .Some(.SetCargoPlan(.VolatilesInstrument))
+        7 => .Some(.CommitPlan)
+        8 => .Some(.AdvanceWatch)
+        9 => .Some(.ResolveSeal(.CleanAndInspect))
+        10 => .Some(.ResolveSeal(.IsolateAirlock))
+        11 => .Some(.ResolveSeal(.UseReserveGas))
+        12 => .Some(.ResolveNavigation(.CorrectNow))
+        13 => .Some(.ResolveNavigation(.GatherObservation))
+        14 => .Some(.ResolveNavigation(.ProtectFreeReturn))
+        15 => .Some(.AbortObjective)
+        _ => .None
+    }
+}
+
+pub fn code_from_kind(kind: ActionKind) -> u32 {
+    match kind {
+        .SetMarginProfile => 1
+        .SetScienceProfile => 2
+        .RepeatPressureTest => 3
+        .AcceptPressureLimit => 4
+        .CarrySealKit => 5
+        .CarryVolatilesInstrument => 6
+        .CommitPlan => 7
+        .AdvanceWatch => 8
+        .CleanSeal => 9
+        .IsolateAirlock => 10
+        .SpendReserveGas => 11
+        .CorrectNavigation => 12
+        .GatherObservation => 13
+        .ProtectFreeReturn => 14
+        .AbortObjective => 15
+    }
+}
+
+pub fn legal_mask(session: Session) -> u32 {
+    let mask: u32 = 0
+    let projection = legal_projection(session)
+    for kind in projection.actions {
+        let code = code_from_kind(kind)
+        mask |= 1 << code
+    }
+    mask
+}

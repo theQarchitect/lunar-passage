@@ -1,0 +1,252 @@
+{
+  "ok": true,
+  "wasm": {
+    "path": "game-core-v3/target/lunar_passage_v3.wasm",
+    "bytes": 31624,
+    "sha256": "2c134660dc295983801ce96256bd6969c249d7aa8eae46dfe7179bdb840206c9",
+    "imports": [],
+    "exports": [
+      "__blood_last_trap_ptr",
+      "__wasm_call_ctors",
+      "blood_alloc",
+      "blood_free",
+      "lp_v3_abi_version",
+      "lp_v3_content_version",
+      "lp_v3_history",
+      "lp_v3_legal_actions",
+      "lp_v3_max_commands",
+      "lp_v3_observe",
+      "lp_v3_rules_version",
+      "memory"
+    ]
+  },
+  "versions": {
+    "abi": 3,
+    "rules": 3,
+    "content": 1,
+    "max_commands": 160
+  },
+  "fixture": {
+    "seed": {
+      "lo": 42,
+      "hi": 0
+    },
+    "mission_commands": 55,
+    "revision": 55,
+    "phase": 10,
+    "ending": 1,
+    "debrief_cause": 1,
+    "history_words": 441,
+    "digest": [
+      2396125058,
+      4254244476
+    ]
+  },
+  "checks": [
+    {
+      "name": "zero imports",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "export lp_v3_abi_version",
+      "ok": true,
+      "detail": "function"
+    },
+    {
+      "name": "export lp_v3_rules_version",
+      "ok": true,
+      "detail": "function"
+    },
+    {
+      "name": "export lp_v3_content_version",
+      "ok": true,
+      "detail": "function"
+    },
+    {
+      "name": "export lp_v3_max_commands",
+      "ok": true,
+      "detail": "function"
+    },
+    {
+      "name": "export lp_v3_observe",
+      "ok": true,
+      "detail": "function"
+    },
+    {
+      "name": "export lp_v3_legal_actions",
+      "ok": true,
+      "detail": "function"
+    },
+    {
+      "name": "export lp_v3_history",
+      "ok": true,
+      "detail": "function"
+    },
+    {
+      "name": "versions",
+      "ok": true,
+      "detail": "3/3/1 max=160"
+    },
+    {
+      "name": "initial observe count",
+      "ok": true,
+      "detail": "ret=64"
+    },
+    {
+      "name": "initial observe fixture",
+      "ok": true,
+      "detail": "64 words"
+    },
+    {
+      "name": "initial legal count",
+      "ok": true,
+      "detail": "ret=11"
+    },
+    {
+      "name": "initial legal fixture",
+      "ok": true,
+      "detail": "11 words"
+    },
+    {
+      "name": "initial history count",
+      "ok": true,
+      "detail": "ret=1"
+    },
+    {
+      "name": "initial history fixture",
+      "ok": true,
+      "detail": "1 words"
+    },
+    {
+      "name": "mission observe count",
+      "ok": true,
+      "detail": "ret=64"
+    },
+    {
+      "name": "mission observe fixture",
+      "ok": true,
+      "detail": "64 words"
+    },
+    {
+      "name": "mission history count",
+      "ok": true,
+      "detail": "ret=441"
+    },
+    {
+      "name": "mission history fixture",
+      "ok": true,
+      "detail": "441 words"
+    },
+    {
+      "name": "mission legal terminal",
+      "ok": true,
+      "detail": "ret=1 count=0"
+    },
+    {
+      "name": "observe short capacity",
+      "ok": true,
+      "detail": "ret=64 untouched=true"
+    },
+    {
+      "name": "legal required count",
+      "ok": true,
+      "detail": "ret=11 untouched=true"
+    },
+    {
+      "name": "history required count",
+      "ok": true,
+      "detail": "ret=441 untouched=true"
+    },
+    {
+      "name": "invalid action 0",
+      "ok": true,
+      "detail": "ret=0 valid=0 failure=2"
+    },
+    {
+      "name": "invalid action 0 legal/history",
+      "ok": true,
+      "detail": "rejected"
+    },
+    {
+      "name": "invalid action 57",
+      "ok": true,
+      "detail": "ret=0 valid=0 failure=2"
+    },
+    {
+      "name": "invalid action 57 legal/history",
+      "ok": true,
+      "detail": "rejected"
+    },
+    {
+      "name": "invalid action 128",
+      "ok": true,
+      "detail": "ret=0 valid=0 failure=2"
+    },
+    {
+      "name": "invalid action 128 legal/history",
+      "ok": true,
+      "detail": "rejected"
+    },
+    {
+      "name": "invalid parameter 101",
+      "ok": true,
+      "detail": "ret=0 valid=0 failure=3"
+    },
+    {
+      "name": "invalid parameter 101 legal/history",
+      "ok": true,
+      "detail": "rejected"
+    },
+    {
+      "name": "invalid parameter on enum action",
+      "ok": true,
+      "detail": "ret=0 valid=0 failure=3"
+    },
+    {
+      "name": "invalid parameter on enum action legal/history",
+      "ok": true,
+      "detail": "rejected"
+    },
+    {
+      "name": "illegal phase action",
+      "ok": true,
+      "detail": "ret=0 valid=0 failure=4"
+    },
+    {
+      "name": "illegal phase action legal/history",
+      "ok": true,
+      "detail": "rejected"
+    },
+    {
+      "name": "too many commands",
+      "ok": true,
+      "detail": "ret=0"
+    },
+    {
+      "name": "replay determinism",
+      "ok": true,
+      "detail": "64 words"
+    },
+    {
+      "name": "history determinism",
+      "ok": true,
+      "detail": "441 words"
+    },
+    {
+      "name": "digest chain",
+      "ok": true,
+      "detail": "low=2396125058 record=2396125058"
+    },
+    {
+      "name": "seed_hi deterministic",
+      "ok": true,
+      "detail": "ret=64"
+    },
+    {
+      "name": "seed_hi changes digest",
+      "ok": true,
+      "detail": "2977126514/1492176994 vs 1302664805/883497178"
+    }
+  ]
+}

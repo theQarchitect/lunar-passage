@@ -1,0 +1,206 @@
+namespace game.core
+
+pub const ABI_VERSION: u32 = 2
+pub const RULES_VERSION: u32 = 2
+pub const CONTENT_VERSION: u32 = 1
+
+@derive(Copy, Eq, Show)
+pub enum Phase {
+    Planning
+    Transit
+    Ended
+}
+
+@derive(Copy, Eq, Show)
+pub enum MissionProfile {
+    MarginFirst
+    ScienceForward
+}
+
+@derive(Copy, Eq, Show)
+pub enum PressurePlan {
+    RepeatCycleTest
+    AcceptOperatingLimit
+}
+
+@derive(Copy, Eq, Show)
+pub enum CargoPlan {
+    SealKit
+    VolatilesInstrument
+}
+
+@derive(Copy, Eq, Show)
+pub enum PendingEvent {
+    None
+    CabinSealTrend
+    NavigationResidual
+}
+
+@derive(Copy, Eq, Show)
+pub enum SealChoice {
+    CleanAndInspect
+    IsolateAirlock
+    UseReserveGas
+}
+
+@derive(Copy, Eq, Show)
+pub enum NavigationChoice {
+    CorrectNow
+    GatherObservation
+    ProtectFreeReturn
+}
+
+@derive(Copy, Eq, Show)
+pub enum Ending {
+    CompleteSuccess
+    QualifiedSuccess
+    SafePartial
+}
+
+@derive(Copy, Eq, Show)
+pub enum DebriefCause {
+    None
+    FullObjectivesPreserved
+    MarginsReduced
+    AirlockIsolated
+    SafeAbort
+}
+
+@derive(Copy, Eq, Show)
+pub struct Resources {
+    /// Cabin and airlock reserve gas in grams.
+    pub reserve_gas_g: u64
+    /// Propellant reserve in grams.
+    pub propellant_g: u64
+    /// Hardware condition in basis points.
+    pub hardware_bp: u64
+    /// Science return in fictional fixed-point points.
+    pub science_milli: u64
+}
+
+@derive(Copy, Eq, Show)
+pub struct PlanningState {
+    pub profile: MissionProfile
+    pub pressure: PressurePlan
+    pub cargo: CargoPlan
+    pub calendar_days: u64
+    pub funding_milli: u64
+}
+
+@derive(Eq, Show)
+pub struct TransitState {
+    pub plan: PlanningState
+    pub watch: u64
+    pub pending: PendingEvent
+    pub first_event: PendingEvent
+    pub first_outcome_code: u32
+    pub surface_objective_open: bool
+    pub resources: Resources
+}
+
+@derive(Eq, Show)
+pub struct Debrief {
+    pub ending: Ending
+    pub cause: DebriefCause
+    pub plan: PlanningState
+    pub watch: u64
+    pub resources: Resources
+    pub surface_objective_open: bool
+    pub first_event: PendingEvent
+    pub first_outcome_code: u32
+    pub second_event: PendingEvent
+    pub second_outcome_code: u32
+}
+
+@derive(Eq, Show)
+pub enum Mission {
+    Planning(PlanningState)
+    Transit(TransitState)
+    Ended(Debrief)
+}
+
+@derive(Copy, Eq, Show)
+pub enum Action {
+    SetProfile(MissionProfile)
+    SetPressurePlan(PressurePlan)
+    SetCargoPlan(CargoPlan)
+    CommitPlan
+    AdvanceWatch
+    ResolveSeal(SealChoice)
+    ResolveNavigation(NavigationChoice)
+    AbortObjective
+}
+
+@derive(Copy, Eq, Show)
+pub enum ActionKind {
+    SetMarginProfile
+    SetScienceProfile
+    RepeatPressureTest
+    AcceptPressureLimit
+    CarrySealKit
+    CarryVolatilesInstrument
+    CommitPlan
+    AdvanceWatch
+    CleanSeal
+    IsolateAirlock
+    SpendReserveGas
+    CorrectNavigation
+    GatherObservation
+    ProtectFreeReturn
+    AbortObjective
+}
+
+@derive(Copy, Eq, Show)
+pub struct Command {
+    pub expected_revision: u64
+    pub action: Action
+}
+
+@derive(Copy, Eq, Show)
+pub enum ApplyError {
+    StaleRevision { expected: u64, actual: u64 }
+    IllegalForPhase
+    IllegalChoice
+}
+
+@derive(Copy, Eq, Show)
+pub struct ActionRecord {
+    pub sequence: u64
+    pub phase: Phase
+    pub command: Command
+    pub event: PendingEvent
+    pub event_draw_ppm: u64
+    pub outcome_draw_ppm: u64
+    pub outcome_code: u32
+    pub state_digest_after: u64
+}
+
+@derive(Eq, Show)
+pub struct Session {
+    pub seed: u64
+    pub event_rng: Rng
+    pub outcome_rng: Rng
+    pub mission: Mission
+    pub revision: u64
+    pub history: Vec<ActionRecord>
+}
+
+@derive(Eq, Show)
+pub enum ApplyResult {
+    Accepted(Session)
+    Rejected { session: Session, error: ApplyError }
+}
+
+@derive(Eq, Show)
+pub enum ReplayResult {
+    Complete(Session)
+    Rejected { index: u64, session: Session, error: ApplyError }
+}
+
+@derive(Eq, Show)
+pub struct LegalProjection {
+    pub revision: u64
+    pub phase: Phase
+    pub event: PendingEvent
+    pub actions: Vec<ActionKind>
+}

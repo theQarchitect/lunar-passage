@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Lunar Passage Blood ABI v2 playable browser demo">
+  <title>Lunar Passage · Blood Rules v2 Demo</title>
+  <link rel="stylesheet" href="./demo.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to mission controls</a>
+  <div class="grain" aria-hidden="true"></div>
+  <header class="masthead">
+    <div>
+      <p class="eyebrow">Case file LP–02 · Blood ABI 2 / rules 2</p>
+      <h1>Lunar Passage</h1>
+      <p class="lede">A deterministic southward passage. Plan the mission, answer two seeded anomalies, and bring the crew home.</p>
+    </div>
+    <img class="official-lockup" src="../../art/brand/qompute-lockup-400.png" width="380" height="400" alt="Official QomputeAI logo, pronounced compute A-I.">
+  </header>
+
+  <noscript><p class="fatal">This local demo needs JavaScript to load the authoritative Blood WebAssembly core.</p></noscript>
+  <div id="boot-status" class="boot-status" role="status" aria-live="polite">Loading local Blood WebAssembly and authored route…</div>
+  <p id="demo-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
+
+  <main id="main-content" tabindex="-1" hidden>
+    <section class="command-strip" aria-label="Mission session controls">
+      <div class="seed-control">
+        <label for="seed-input">Deterministic seed</label>
+        <input id="seed-input" inputmode="numeric" pattern="[0-9]*" maxlength="20" value="2026" aria-describedby="seed-help">
+        <p id="seed-help">Decimal unsigned 64-bit value. Locked after the first accepted action.</p>
+      </div>
+      <button id="randomize-seed" type="button">Randomize seed</button>
+      <button id="restart-mission" type="button">Restart mission</button>
+      <button id="export-save" type="button">Export save</button>
+      <label class="file-button" for="import-save">Import save</label>
+      <input id="import-save" class="sr-only" type="file" accept="application/json,.json">
+      <label class="motion-setting"><input id="reduce-motion" type="checkbox"> Reduce route motion</label>
+    </section>
+
+    <section class="mission-grid">
+      <article class="dossier game-panel" aria-labelledby="mission-actions-title">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">Authoritative command desk</p>
+            <h2 id="mission-actions-title" tabindex="-1">Mission planning</h2>
+          </div>
+          <span id="phase-stamp" class="stamp">PLANNING</span>
+        </div>
+
+        <nav class="mission-progress" aria-label="Mission decision progress">
+          <ol>
+            <li data-progress-stage="plan"><span>01</span> Plan</li>
+            <li data-progress-stage="commit"><span>02</span> Commit</li>
+            <li data-progress-stage="watch-1"><span>03</span> Watch 1</li>
+            <li data-progress-stage="watch-2"><span>04</span> Watch 2</li>
+            <li data-progress-stage="debrief"><span>05</span> Debrief</li>
+          </ol>
+        </nav>
+        <section class="decision-context" aria-labelledby="current-task-title">
+          <div><p class="eyebrow">Now</p><h3 id="current-task-title">Build the mission plan</h3></div>
+          <p><strong>Next:</strong> <span id="next-task">Commit three accepted selections.</span></p>
+        </section>
+
+        <div id="planning-brief" class="planning-brief">
+          <p class="brief-note">Choose one option in each dossier row. Every accepted choice is sent immediately to Blood and becomes part of the deterministic eight-action log. No timer or pointer input is required.</p>
+          <section class="selection-status" aria-labelledby="planning-status-title">
+            <h3 id="planning-status-title" tabindex="-1">0 of 3 required rows accepted</h3>
+            <p id="planning-remaining">Still required: mission profile, pressure evidence, and cargo allocation.</p>
+          </section>
+          <fieldset data-planning-group="profile">
+            <legend id="planning-group-profile-title" tabindex="-1">01 / Mission profile · <span data-planning-status="profile">Required</span></legend>
+            <button type="button" data-action-id="planning.profile.margin_first"><strong>Margin first</strong><span>Briefing: protects initial gas and propellant.</span></button>
+            <button type="button" data-action-id="planning.profile.science_forward"><strong>Science forward</strong><span>Briefing: trades initial reserves for science posture.</span></button>
+          </fieldset>
+          <fieldset data-planning-group="evidence">
+            <legend id="planning-group-evidence-title" tabindex="-1">02 / Pressure evidence · <span data-planning-status="evidence">Required</span></legend>
+            <button type="button" data-action-id="planning.pressure.repeat_cycle_test"><strong>Repeat cycle test</strong><span>Briefing: spends schedule and funding to pressure the seal evidence.</span></button>
+            <button type="button" data-action-id="planning.pressure.accept_operating_limit"><strong>Accept operating limit</strong><span>Briefing: preserves schedule while accepting the present evidence.</span></button>
+          </fieldset>
+          <fieldset data-planning-group="cargo">
+            <legend id="planning-group-cargo-title" tabindex="-1">03 / Cargo allocation · <span data-planning-status="cargo">Required</span></legend>
+            <button type="button" data-action-id="planning.cargo.seal_kit"><strong>Seal kit</strong><span>Briefing: carries mitigation hardware.</span></button>
+            <button type="button" data-action-id="planning.cargo.volatiles_instrument"><strong>Volatiles instrument</strong><span>Briefing: starts with more science capability.</span></button>
+          </fieldset>
+          <section class="forecast" aria-labelledby="forecast-title">
+            <h3 id="forecast-title" tabindex="-1">Blood commit forecast</h3>
+            <p id="forecast-copy">Choose all three dossier rows to request a post-commit resource projection from Blood.</p>
+          </section>
+        </div>
+
+        <div id="event-illustration" class="event-illustration" data-scene="planning">
+          <svg viewBox="0 0 800 300" role="presentation" aria-hidden="true">
+            <defs>
+              <pattern id="demo-stipple" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="2" cy="3" r="1"/><circle cx="8" cy="7" r=".6"/></pattern>
+              <pattern id="demo-stipple-dense" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="2" r=".85"/><circle cx="5.2" cy="5" r=".6"/></pattern>
+              <pattern id="demo-hatch" width="11" height="11" patternUnits="userSpaceOnUse" patternTransform="rotate(24)"><path d="M0 0V11"/></pattern>
+            </defs>
+            <g class="scene scene--planning"><path d="M80 205H720M150 205L260 72H540L650 205"/><circle cx="400" cy="130" r="46"/><path d="M175 188L250 101M625 188L550 101"/><path class="signal" d="M355 130H445M400 85V175"/></g>
+            <g class="scene scene--seal">
+              <path d="M70 64H555V232H70Z M206 64V232M444 64V232"/>
+              <path class="texture" d="M80 74H196V222H80ZM454 74H545V222H454Z"/>
+              <path d="M206 91H444M206 205H444M276 92V205M378 92V205"/>
+              <circle cx="326" cy="148" r="49"/><circle cx="326" cy="148" r="31"/>
+              <path d="M302 148H350M326 124V172M244 112L276 128M244 184L276 168M378 128L410 112M378 168L410 184"/>
+              <path class="seal-boundary" d="M544 83V213"/><path class="signal" d="M550 104C617 82 650 111 723 78M550 128C628 120 661 147 736 128M550 154C621 166 658 183 724 175"/>
+              <circle class="signal-fill" cx="550" cy="128" r="11"/>
+              <path class="pressure-trace" d="M92 42H244L264 30 286 50 306 42H438"/>
+              <path d="M600 214L650 190 700 214M650 190V234"/>
+            </g>
+            <g class="scene scene--navigation">
+              <circle cx="154" cy="154" r="83"/><circle class="texture texture--dense" cx="154" cy="154" r="77"/>
+              <path d="M239 154C362 44 554 67 724 177"/><path class="signal" d="M239 154C378 79 556 104 724 177"/>
+              <path class="forecast-line" d="M239 154C360 112 495 132 618 190"/>
+              <path d="M557 101L590 107 570 133M627 142L660 150 637 174"/>
+              <path d="M496 39L502 54M489 47H510M681 54L687 69M674 62H695M408 190L414 205M401 198H422"/>
+              <path class="craft" d="M616 167L644 155 660 174 635 184Z M642 157L652 137M631 181L624 203"/>
+              <path class="observation-cone" d="M644 155L574 107M660 174L637 174"/>
+            </g>
+            <g class="scene scene--ended"><path d="M85 198Q210 90 350 170T720 126"/><circle cx="120" cy="192" r="54"/><circle class="texture" cx="120" cy="192" r="50"/><path d="M610 215H724M626 215L640 174H694L708 215M648 174V142H686V174"/><path class="recovery-mark" d="M633 126l30-21 28 23-29 22Z"/></g>
+          </svg>
+          <p id="scene-caption">Planning plate · authored illustration · no telemetry</p>
+        </div>
+
+        <div id="event-copy" class="event-copy">
+          <p class="eyebrow">Current Blood decision</p>
+          <h3 id="decision-title" tabindex="-1">Select the mission profile, evidence posture, and cargo.</h3>
+          <p id="decision-detail">Blood exposes every legal planning action. This demo records one choice per row so the ABI v2 log retains room for both anomalies.</p>
+        </div>
+        <div id="action-controls" class="action-controls" role="group" aria-labelledby="mission-actions-title"></div>
+        <button id="commit-plan" class="primary-action" type="button" data-action-id="planning.commit" disabled>Commit selected plan</button>
+        <section class="action-feedback" aria-labelledby="action-feedback-title">
+          <p class="eyebrow">Accepted Blood action</p>
+          <h3 id="action-feedback-title">Persistent decision status</h3>
+          <p id="latest-action-feedback">No action accepted yet. Choose the first required planning row.</p>
+          <details>
+            <summary>Accepted decision log (<span id="feedback-count">0</span>)</summary>
+            <ol id="feedback-log"><li>No accepted actions.</li></ol>
+          </details>
+        </section>
+      </article>
+
+      <aside class="dossier telemetry-panel" aria-labelledby="telemetry-title">
+        <div class="panel-heading">
+          <div><p class="eyebrow">Blood-owned projection</p><h2 id="telemetry-title">Five primary margins</h2></div>
+          <span class="authority-badge">WASM</span>
+        </div>
+        <div class="margin-grid">
+          <section><h3>Reserve gas</h3><strong id="margin-gas">PENDING</strong><span id="margin-gas-meta">Not committed · Blood projection: 0 g</span></section>
+          <section><h3>Propellant</h3><strong id="margin-propellant">PENDING</strong><span id="margin-propellant-meta">Not committed · Blood projection: 0 g</span></section>
+          <section><h3>Hardware</h3><strong id="margin-hardware">PENDING</strong><span id="margin-hardware-meta">Not committed · Blood projection: 0 basis points</span></section>
+          <section><h3>Science</h3><strong id="margin-science">PENDING</strong><span id="margin-science-meta">Not committed · Blood projection: 0 milli-points</span></section>
+          <section><h3>Objective</h3><strong id="margin-objective">OPEN</strong><span id="margin-objective-meta">Blood planning projection</span></section>
+        </div>
+        <dl class="telemetry-list">
+          <div><dt>Selected profile</dt><dd id="selected-profile">—</dd></div>
+          <div><dt>Pressure evidence</dt><dd id="selected-evidence">—</dd></div>
+          <div><dt>Cargo</dt><dd id="selected-cargo">—</dd></div>
+          <div><dt>Transit watch</dt><dd id="watch">0</dd></div>
+          <div><dt>Revision</dt><dd id="revision">0</dd></div>
+          <div><dt>State digest</dt><dd id="digest" class="mono">—</dd></div>
+          <div><dt>Latest event</dt><dd id="latest-event">None</dd></div>
+          <div><dt>Latest outcome</dt><dd id="latest-outcome">Code 0 / none</dd></div>
+          <div><dt>Event draw</dt><dd id="event-draw">Not drawn</dd></div>
+          <div><dt>Outcome draw</dt><dd id="outcome-draw">Not drawn</dd></div>
+          <div><dt>Seed</dt><dd id="seed-readout" class="mono">2026</dd></div>
+          <div><dt>Action log</dt><dd id="action-count">0 / 8</dd></div>
+        </dl>
+        <details>
+          <summary>Exact accepted action log</summary>
+          <ol id="action-log" class="mono action-log"><li>No accepted actions.</li></ol>
+        </details>
+      </aside>
+    </section>
+
+    <section id="debrief" class="dossier debrief" aria-labelledby="debrief-title" hidden>
+      <p class="eyebrow">Blood causal record</p>
+      <h2 id="debrief-title">Mission debrief</h2>
+      <p id="ending-kind" class="ending-kind">Outcome class</p>
+      <h3 id="ending-class" class="ending-class" tabindex="-1"></h3>
+      <p id="ending-distinction" class="ending-distinction"></p>
+      <p id="debrief-cause"></p>
+      <section class="debrief-margins" aria-labelledby="debrief-margins-title">
+        <h3 id="debrief-margins-title">Committed → final margins</h3>
+        <div class="debrief-table-wrap">
+          <table>
+            <thead><tr><th scope="col">Blood margin</th><th scope="col">Committed</th><th scope="col">Final</th><th scope="col">Change</th></tr></thead>
+            <tbody id="debrief-margin-rows"></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="debrief-chain" aria-labelledby="causal-chain-title">
+        <h3 id="causal-chain-title">Accepted cause → consequence chain</h3>
+        <ol id="causal-chain"></ol>
+      </section>
+      <p class="brief-note">The ending class, cause code, event IDs, outcome codes, margin values, revision, digest, and seed come from Blood. Narrative labels are authored interpretations of those closed codes.</p>
+    </section>
+
+    <section class="dossier route-section" aria-labelledby="route-title">
+      <div class="panel-heading">
+        <div><p class="eyebrow">Guidance plate / presentation layer</p><h2 id="route-title">Southward route projection</h2></div>
+        <button id="skip-route" type="button">Skip queued route motion</button>
+      </div>
+      <p class="projection-warning"><strong>Authored scenario projection.</strong> Route position and midpoint telemetry are non-live, non-authoritative presentation. Blood actions select mission state; map animation cannot change it. The visual queue advances only through adjacent authored transitions. A safe abort freezes at the last projected waypoint because this route version defines no abort-return edges.</p>
+      <div id="mission-map"></div>
+    </section>
+
+    <section id="qomputeai-mission-companion" class="dossier companion-panel" aria-label="QomputeAI Mission Companion handoff"></section>
+
+    <section class="dossier trust-panel" aria-labelledby="trust-title">
+      <h2 id="trust-title">Local-only run</h2>
+      <p>No analytics, telemetry, room service, remote model API, CDN, external font, or automatic navigation is used. Autosave stays in this origin’s local storage. The optional QiChat link is user-directed.</p>
+      <p><strong>Authority policy:</strong> QomputeAI Mission Companion starts in proposal-only mode. Direct action is disabled and this demo provides no control that silently enables it.</p>
+    </section>
+  </main>
+
+  <dialog id="error-dialog" aria-labelledby="error-title">
+    <h2 id="error-title">Mission file rejected</h2>
+    <p id="error-message"></p>
+    <button type="button" id="close-error">Keep current mission</button>
+  </dialog>
+  <script type="module" src="./demo.mjs"></script>
+</body>
+</html>

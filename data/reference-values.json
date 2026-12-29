@@ -1,0 +1,112 @@
+{
+  "schema": 1,
+  "research_cutoff": "2026-12-27",
+  "notice": "Reference context only. These values are not a complete mission design and are not automatically gameplay balance values.",
+  "values": [
+    {
+      "id": "life_support.surface_oxygen",
+      "value": 0.84,
+      "unit": "kg/person-day",
+      "source": "nasa.logistics.2023",
+      "applicability": "Conceptual surface planning rate for the cited reference crew member; not a program requirement."
+    },
+    {
+      "id": "life_support.surface_water_gross",
+      "value": 3.2,
+      "unit": "kg/person-day",
+      "source": "nasa.logistics.2023",
+      "applicability": "Sum of cited drinking, food rehydration, hygiene, and flush planning rates before recycling."
+    },
+    {
+      "id": "life_support.co2_output",
+      "value": 1.08,
+      "unit": "kg/person-day",
+      "source": "nasa.logistics.2023",
+      "applicability": "Conceptual metabolic output for the cited reference crew member."
+    },
+    {
+      "id": "logistics.food_ordinary",
+      "value": 2.39,
+      "unit": "kg/person-day",
+      "source": "nasa.logistics.2023",
+      "applicability": "Delivered and packaged ordinary-day planning mass."
+    },
+    {
+      "id": "logistics.food_eva_day",
+      "value": 2.94,
+      "unit": "kg/person-day",
+      "source": "nasa.logistics.2023",
+      "applicability": "Delivered and packaged EVA-day planning mass."
+    },
+    {
+      "id": "orion.undocked_endurance",
+      "value": 21,
+      "unit": "day",
+      "source": "nasa.orion.2026",
+      "applicability": "Public Orion scale reference; fictional Wayfarer capacity is separate."
+    },
+    {
+      "id": "orion.habitable_volume",
+      "value": 9.34,
+      "unit": "m3",
+      "source": "nasa.orion.2026",
+      "applicability": "Public Orion scale reference."
+    },
+    {
+      "id": "orion.solar_power",
+      "value": 11,
+      "unit": "kW",
+      "source": "nasa.orion.2026",
+      "applicability": "Public Orion scale reference."
+    },
+    {
+      "id": "orion.return_payload",
+      "value": 100,
+      "unit": "kg",
+      "source": "nasa.orion.2026",
+      "applicability": "Public lunar-return payload reference; scenario return allowance is fictionalized."
+    },
+    {
+      "id": "radiation.career_effective_dose_limit",
+      "value": 600,
+      "comparison": "less_than",
+      "unit": "mSv",
+      "source": "nasa.std3001.v1c",
+      "applicability": "Career standard context, not a game health-bar threshold."
+    },
+    {
+      "id": "radiation.design_reference_spe",
+      "value": 250,
+      "comparison": "less_than",
+      "unit": "mSv effective dose",
+      "source": "nasa.std3001.v1c",
+      "applicability": "Design-reference solar-particle-event context."
+    },
+    {
+      "id": "sls.block1_lunar_payload",
+      "value": 27,
+      "comparison": "greater_than",
+      "unit": "metric_tonne",
+      "source": "nasa.sls.reference",
+      "applicability": "Launch-system scale reference; not the player's cargo allowance."
+    }
+  ],
+  "sources": [
+    {
+      "id": "nasa.logistics.2023",
+      "url": "https://ntrs.nasa.gov/citations/20230012635"
+    },
+    {
+      "id": "nasa.orion.2026",
+      "url": "https://www.nasa.gov/wp-content/uploads/2026/01/orion-by-the-numbers-2026b.pdf"
+    },
+    {
+      "id": "nasa.std3001.v1c",
+      "url": "https://standards.nasa.gov/sites/default/files/standards/NASA/C/nasa-std-3001-vol-1-rev-c-signature.pdf"
+    },
+    {
+      "id": "nasa.sls.reference",
+      "url": "https://www.nasa.gov/reference/space-launch-system/"
+    }
+  ]
+}

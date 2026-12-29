@@ -1,0 +1,12 @@
+/* Original Lunar Passage noir palette. QomputeAI cyan/gold exist only inside
+   the untouched official PNG lockup. */
+:root {
+  --field: #07080a;
+  --dossier: #0d0f12;
+  --raised: #141619;
+  --rule: #66625a;
+  --paper: #f0eadc;
+  --dim: #aaa59a;
+  --red: #d9483b;
+  --red-high: #ff7567;
+}

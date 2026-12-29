@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Lunar Passage · QomputeAI systems presentation</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --black: #07080a;
+      --charcoal: #0d0f12;
+      --raised: #141619;
+      --rule: #66625a;
+      --paper: #f0eadc;
+      --paper-dim: #aaa59a;
+      --signal: #d9483b;
+      --signal-hi: #ff7567;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --display: ui-serif, Georgia, Cambria, "Times New Roman", serif;
+      --sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-synthesis: none;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: auto; }
+    body {
+      min-width: 20rem;
+      margin: 0;
+      background: var(--black);
+      color: var(--paper);
+      font: 1rem/1.6 var(--mono);
+    }
+    body::before {
+      content: "";
+      position: fixed;
+      z-index: 10;
+      inset: 0;
+      pointer-events: none;
+      opacity: .035;
+      background: repeating-linear-gradient(to bottom, transparent 0 6px, var(--paper) 7px 8px);
+    }
+    img, svg { max-width: 100%; }
+    a { color: inherit; }
+    :focus-visible { outline: 3px solid var(--paper); outline-offset: 4px; }
+    ::selection { background: var(--signal); color: var(--black); }
+    .shell { width: min(92rem, calc(100% - 3rem)); margin-inline: auto; }
+    .skip-link {
+      position: fixed;
+      z-index: 30;
+      top: .75rem;
+      left: .75rem;
+      translate: 0 -200%;
+      min-height: 2.75rem;
+      padding: .65rem 1rem;
+      background: var(--paper);
+      color: var(--black);
+      font-weight: 800;
+    }
+    .skip-link:focus { translate: 0; }
+    .kicker {
+      margin: 0 0 .75rem;
+      color: var(--paper-dim);
+      font: 700 .76rem/1.3 var(--mono);
+      letter-spacing: .18em;
+      text-transform: uppercase;
+    }
+    .kicker::before { content: "◇ "; color: var(--paper); }
+    .kicker.alert { color: var(--signal-hi); }
+    .kicker.alert::before { content: "△ "; color: currentColor; }
+    h1, h2, h3 { margin-top: 0; color: var(--paper); }
+    h1, h2 { font-family: var(--display); font-weight: 600; }
+    h1 { max-width: 8ch; margin-bottom: 1.4rem; font-size: clamp(4rem, 11vw, 9.5rem); line-height: .78; letter-spacing: -.07em; }
+    h2 { margin-bottom: 1rem; font-size: clamp(2.2rem, 5vw, 4.7rem); line-height: .92; letter-spacing: -.045em; }
+    h3 { font: 700 .82rem/1.35 var(--mono); letter-spacing: .14em; text-transform: uppercase; }
+    p { margin: 0; color: var(--paper-dim); }
+    strong { color: var(--paper); }
+
+    .masthead { border-bottom: 1px solid var(--rule); background: var(--charcoal); }
+    .masthead-row { display: flex; align-items: center; justify-content: space-between; gap: 2rem; min-height: 8.5rem; padding-block: 1.25rem; }
+    .brand { display: block; width: 8.5rem; height: auto; object-fit: contain; }
+    .masthead-meta { max-width: 30rem; text-align: right; }
+    .masthead-meta strong, .masthead-meta span { display: block; }
+    .masthead-meta strong { font-size: .82rem; letter-spacing: .12em; }
+    .masthead-meta span { color: var(--paper-dim); font-size: .72rem; }
+
+    .hero { position: relative; overflow: hidden; border-bottom: 1px solid var(--rule); }
+    .hero::after { content: "LP / FLIGHT DOSSIER / 001"; position: absolute; right: 1.25rem; bottom: 1rem; color: var(--paper-dim); font-size: .68rem; letter-spacing: .13em; writing-mode: vertical-rl; }
+    .hero-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(26rem, .95fr); gap: clamp(2.5rem, 7vw, 8rem); align-items: center; min-height: calc(100svh - 8.5rem); padding-block: clamp(4rem, 9vw, 8rem); }
+    .hero-copy { position: relative; z-index: 2; }
+    .lede { max-width: 44rem; color: var(--paper); font: 1.08rem/1.65 var(--sans); }
+    .hero-note { max-width: 40rem; margin-top: 2.2rem; padding: 1rem 0 1rem 1.2rem; border-left: .35rem solid var(--signal); color: var(--paper-dim); font-size: .82rem; }
+    .hero-plate { position: relative; min-height: 36rem; border: 1px solid var(--rule); background: #090a0c; box-shadow: -2.5rem 2.5rem 0 #030405; }
+    .hero-plate::before { content: "ORIGINAL VECTOR PLATE / DESCENT"; position: absolute; z-index: 2; top: 1rem; left: 1rem; color: var(--paper-dim); font-size: .68rem; letter-spacing: .12em; }
+    .hero-plate svg { display: block; width: 100%; height: 100%; min-height: 36rem; }
+    .quick-links { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: 2rem; }
+    .quick-links a, .companion > a {
+      display: inline-flex;
+      min-height: 2.75rem;
+      align-items: center;
+      justify-content: center;
+      padding: .65rem 1rem;
+      border: 1px solid var(--paper-dim);
+      background: var(--black);
+      color: var(--paper);
+      font-size: .78rem;
+      font-weight: 800;
+      letter-spacing: .04em;
+      text-decoration: none;
+      text-transform: uppercase;
+    }
+    .quick-links a:hover, .companion > a:hover { border-color: var(--signal-hi); background: var(--signal); color: var(--black); }
+
+    main > section { padding-block: clamp(4.5rem, 9vw, 8rem); }
+    .section-head { display: grid; grid-template-columns: minmax(0, .85fr) minmax(20rem, 1.15fr); gap: 2rem; align-items: end; margin-bottom: clamp(2rem, 5vw, 4rem); padding-bottom: 1.5rem; border-bottom: 1px solid var(--rule); }
+    .section-head > p { max-width: 48rem; justify-self: end; }
+    .system-layout { display: grid; grid-template-columns: minmax(18rem, .7fr) minmax(0, 1.3fr); gap: clamp(2rem, 6vw, 6rem); }
+    .system-copy { max-width: 36rem; }
+    .system-copy p + p { margin-top: 1rem; }
+    .system-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; border-top: 1px solid var(--rule); border-left: 1px solid var(--rule); }
+    .system-list > div { min-height: 10rem; padding: 1.25rem; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); background: var(--charcoal); }
+    .system-list dt { margin-bottom: 2rem; color: var(--paper); font-weight: 800; }
+    .system-list dt::before { content: "◇"; display: block; margin-bottom: .5rem; color: var(--paper-dim); }
+    .system-list dd { margin: 0; color: var(--paper-dim); font-size: .86rem; }
+
+    .mission-map-section { border-block: 1px solid var(--rule); background: var(--charcoal); }
+    .mission-map {
+      --map-current: var(--signal-hi);
+      --map-visited: var(--paper);
+      --map-planned: var(--rule);
+      display: grid;
+      gap: 1.5rem;
+      position: relative;
+    }
+    .mission-map::before {
+      content: "ROUTE.SOUTHWARD_01 / READ-ONLY PROJECTION";
+      justify-self: end;
+      color: var(--paper-dim);
+      font-size: .68rem;
+      letter-spacing: .12em;
+    }
+    .mission-map__notice {
+      width: fit-content;
+      padding: .45rem .7rem;
+      border: 1px solid var(--paper);
+      color: var(--paper);
+      font-size: .76rem;
+      font-weight: 800;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+    }
+    .mission-map__summary { max-width: 74rem; }
+    .mission-map__layout { display: grid; grid-template-columns: minmax(0, 1.38fr) minmax(20rem, .62fr); gap: 1.25rem; align-items: stretch; }
+    .mission-map__visual, .mission-map__details { border: 1px solid var(--rule); background: var(--black); }
+    .mission-map__visual { position: relative; min-width: 0; overflow: hidden; padding: 1rem; }
+    .mission-map__visual::before, .mission-map__details::before {
+      content: "";
+      position: absolute;
+      width: 2.6rem;
+      height: 2.6rem;
+      pointer-events: none;
+      border-top: 1px solid var(--paper-dim);
+      border-left: 1px solid var(--paper-dim);
+    }
+    .mission-map__visual::before { top: .45rem; left: .45rem; }
+    .mission-map__details::before { top: .45rem; right: .45rem; rotate: 90deg; }
+    .mission-map__visual svg { display: block; width: 100%; min-height: 20rem; background: #090a0c; }
+    .mission-map__camera { transform-box: fill-box; transform-origin: center; }
+    .mission-map__reference-rule { stroke: var(--rule); stroke-width: 1; stroke-dasharray: 2 8; opacity: .55; }
+    .mission-map__reference-label { fill: var(--paper-dim); font: 700 10px var(--mono); letter-spacing: 1.2px; }
+    .mission-map__scale-note { padding-top: .75rem; border-top: 1px solid var(--rule); font-size: .76rem; }
+    .mission-map__gate-readout, .mission-map__reference-readout {
+      margin-top: .7rem;
+      padding: .55rem .7rem;
+      border-left: 3px solid var(--signal);
+      background: var(--charcoal);
+      color: var(--paper);
+      font-size: .72rem;
+      letter-spacing: .04em;
+      overflow-wrap: anywhere;
+    }
+    .mission-map__reference-readout { margin-top: .35rem; border-left-color: var(--paper-dim); color: var(--paper-dim); }
+    .mission-map__route { fill: none; stroke: var(--rule); stroke-width: 2; stroke-dasharray: 4 9; vector-effect: non-scaling-stroke; }
+    .mission-map__route-progress { fill: none; stroke: var(--paper); stroke-width: 3; vector-effect: non-scaling-stroke; }
+    .mission-map__body { fill: var(--raised); stroke: var(--paper-dim); stroke-width: 2; }
+    .mission-map__body-texture { fill: url(#mission-map-stipple); opacity: .68; }
+    #mission-map-stipple circle { fill: var(--paper); }
+    #mission-map-stipple circle:last-child { opacity: .52; }
+    #mission-map-hatch path { stroke: var(--paper); stroke-width: 1; opacity: .2; }
+    .mission-map__node circle { fill: var(--black); stroke-width: 3; vector-effect: non-scaling-stroke; }
+    .mission-map__node text { fill: var(--paper-dim); font: 700 11px var(--mono); }
+    .mission-map__node--visited circle { fill: var(--black); stroke: var(--map-visited); }
+    .mission-map__node--visited text { fill: var(--paper); }
+    .mission-map__node--current circle { fill: var(--black); stroke: var(--map-current); stroke-width: 4; }
+    .mission-map__node--current text { fill: var(--signal-hi); }
+    .mission-map__node--planned circle { stroke: var(--map-planned); stroke-dasharray: 2 3; }
+    .mission-map__marker circle { fill: var(--black); stroke: var(--signal-hi); stroke-width: 3; vector-effect: non-scaling-stroke; }
+    .mission-map__marker path { fill: var(--signal-hi); }
+    .mission-map__details { position: relative; padding: 1.25rem; }
+    .mission-map__details h3, .mission-map__details h4 { margin: 0 0 .75rem; }
+    .mission-map__details h4 { padding-top: 1rem; border-top: 1px solid var(--rule); font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; }
+    .mission-map__detail-status { margin-bottom: .75rem; color: var(--paper); font-size: .78rem; }
+    .mission-map__detail-position { margin-bottom: 1rem; font-size: .82rem; }
+    .mission-map__telemetry { display: grid; grid-template-columns: minmax(8rem, .9fr) minmax(0, 1.1fr); gap: .45rem .75rem; margin: 0 0 1rem; font-size: .78rem; }
+    .mission-map__telemetry dt { color: var(--paper-dim); }
+    .mission-map__telemetry dd { margin: 0; color: var(--paper); overflow-wrap: anywhere; }
+    .mission-map__gates, .mission-map__aborts { margin: 0 0 1rem; padding-left: 1.2rem; color: var(--paper-dim); font-size: .8rem; }
+    .mission-map__gates li + li, .mission-map__aborts li + li { margin-top: .5rem; }
+    .mission-map__controls { display: flex; flex-wrap: wrap; gap: .75rem; }
+    .mission-map button {
+      min-width: 2.75rem;
+      min-height: 2.75rem;
+      border: 1px solid var(--paper-dim);
+      border-radius: 0;
+      background: var(--black);
+      color: var(--paper);
+      font: 700 .78rem/1.3 var(--mono);
+      cursor: pointer;
+    }
+    .mission-map__controls button, .mission-map__return { padding: .65rem 1rem; }
+    .mission-map__preview-advance { box-shadow: inset 4px 0 0 var(--signal); border-color: var(--signal-hi) !important; }
+    .mission-map__skip-motion { border-style: dashed !important; }
+    .mission-map button:hover:not(:disabled) { border-color: var(--signal-hi); background: var(--raised); }
+    .mission-map button:disabled { cursor: not-allowed; opacity: .55; }
+    .mission-map__table-wrap { overflow-x: auto; overscroll-behavior-inline: contain; border: 1px solid var(--rule); scrollbar-color: var(--paper-dim) var(--black); }
+    .mission-map__table { width: 100%; min-width: 72rem; border-collapse: collapse; font-size: .75rem; }
+    .mission-map__table th, .mission-map__table td { padding: .65rem .75rem; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+    .mission-map__table thead th { background: var(--raised); color: var(--paper); }
+    .mission-map__table tbody tr:last-child > * { border-bottom: 0; }
+    .mission-map__table tr > *:last-child { border-right: 0; }
+    .mission-map__table tr[data-state="current"] { box-shadow: inset .3rem 0 0 var(--signal-hi); background: var(--raised); }
+    .mission-map__table tr[data-state="visited"] { opacity: .78; }
+    .mission-map__inspect { width: 100%; padding: .45rem .6rem; text-align: left; }
+    .mission-map__live { min-height: 1.6rem; color: var(--paper); font-size: .78rem; }
+
+    .companion-section { border-block: 1px solid var(--rule); background: #0a0b0d; }
+    .companion-wrap::before { content: "ADVISORY CHANNEL / SEPARATE FROM MISSION AUTHORITY"; display: block; margin-bottom: .8rem; color: var(--paper-dim); font-size: .72rem; letter-spacing: .14em; }
+    .companion {
+      position: relative;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 1rem 3rem;
+      padding: clamp(1.5rem, 4vw, 3rem);
+      border: 2px dashed var(--paper-dim);
+      background: var(--charcoal);
+    }
+    .companion::before { content: "PROPOSAL ONLY"; position: absolute; top: 0; right: 0; padding: .55rem .8rem; background: repeating-linear-gradient(135deg, var(--signal) 0 5px, #8b3028 5px 10px); color: var(--black); font-size: .7rem; font-weight: 900; letter-spacing: .12em; }
+    .companion > h2 { grid-column: 1; margin: 0 0 .35rem; font: 600 clamp(2rem, 4vw, 3.4rem)/.95 var(--display); }
+    .companion > h2 + p { grid-column: 1; max-width: 42rem; color: var(--paper); }
+    .companion > p[role="status"] { grid-column: 1; align-self: start; margin-top: 1rem; min-height: 3.5rem; padding: .8rem 1rem .8rem 3rem; border: 1px solid var(--paper-dim); background: var(--black); color: var(--paper); position: relative; }
+    .companion > p[role="status"]::before { content: "◇"; position: absolute; left: 1rem; color: var(--paper); font-weight: 900; }
+    .companion > p[role="status"][data-companion-status="connected"]::before { content: "◆"; }
+    .companion > h3 { grid-column: 2; margin: 0; padding-top: 1rem; border-top: 1px solid var(--rule); color: var(--paper); }
+    .companion > h3:first-of-type { padding-top: 0; border-top: 0; }
+    .companion > h3 ~ p, .companion > h3 ~ ol, .companion > h3 ~ a { grid-column: 2; }
+    .companion > p { overflow-wrap: anywhere; }
+    .companion > p:nth-of-type(n+3) { font-size: .78rem; line-height: 1.5; }
+    .companion > ol { margin: 0; padding: 0; list-style: none; counter-reset: handoff; }
+    .companion > ol li { counter-increment: handoff; position: relative; min-height: 2.75rem; padding: .4rem 0 .8rem 3rem; color: var(--paper-dim); font-size: .86rem; overflow-wrap: anywhere; }
+    .companion > ol li::before { content: counter(handoff, decimal-leading-zero); position: absolute; left: 0; top: .25rem; color: var(--paper); font-weight: 900; }
+    .companion > a { justify-self: start; border-color: var(--signal-hi); }
+
+    .concepts { background: var(--charcoal); border-bottom: 1px solid var(--rule); }
+    .frames { display: grid; gap: clamp(2.5rem, 7vw, 6rem); }
+    .frame { margin: 0; }
+    .frame-media { position: relative; overflow: hidden; border: 1px solid var(--rule); background: var(--black); box-shadow: 1.25rem 1.25rem 0 #030405; }
+    .frame-media::after { content: ""; position: absolute; inset: 0; pointer-events: none; border: .45rem solid #ffffff05; }
+    .frame img { display: block; width: 100%; height: auto; }
+    .frame figcaption { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: 1.5rem; max-width: 62rem; padding: 1.4rem 0 0; }
+    .frame-index { color: var(--signal-hi); font-size: .72rem; font-weight: 800; letter-spacing: .1em; }
+    .frame figcaption strong { display: block; margin-bottom: .25rem; color: var(--paper); }
+
+    .principles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--rule); border-left: 1px solid var(--rule); }
+    .principle { min-height: 16rem; padding: 1.25rem; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); background: var(--charcoal); }
+    .principle-number { display: block; margin-bottom: 4rem; color: var(--signal-hi); font-size: .75rem; font-weight: 900; }
+    .principle p { font-size: .86rem; }
+    .palette { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 2rem; border: 1px solid var(--rule); }
+    .swatch { min-height: 7rem; display: flex; align-items: flex-end; padding: .8rem; border-right: 1px solid var(--rule); font-size: .72rem; font-weight: 900; }
+    .swatch:last-child { border-right: 0; }
+
+    footer { padding-block: 2.5rem; border-top: 1px solid var(--rule); color: var(--paper-dim); font-size: .75rem; }
+    .footer-row { display: flex; justify-content: space-between; gap: 1rem; }
+
+    @media (max-width: 62rem) {
+      .hero-grid, .section-head, .system-layout, .mission-map__layout { grid-template-columns: 1fr; }
+      .hero-grid { min-height: auto; }
+      .hero-plate { min-height: 28rem; max-width: 42rem; }
+      .hero-plate svg { min-height: 28rem; }
+      .section-head > p { justify-self: start; }
+      .companion { grid-template-columns: 1fr; }
+      .companion > h2, .companion > h2 + p, .companion > p[role="status"], .companion > h3, .companion > h3 ~ p, .companion > h3 ~ ol, .companion > h3 ~ a { grid-column: 1; }
+      .companion > h3 { margin-top: 1rem; }
+      .principles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 42rem) {
+      .shell { width: min(100% - 1.25rem, 92rem); }
+      .masthead-row { align-items: flex-start; flex-direction: column; }
+      .masthead-meta { text-align: left; }
+      .hero::after { display: none; }
+      h1 { font-size: clamp(3.7rem, 25vw, 6rem); }
+      .hero-plate { min-height: 23rem; box-shadow: .6rem .6rem 0 #030405; }
+      .hero-plate svg { min-height: 23rem; }
+      .system-list, .principles, .palette { grid-template-columns: 1fr; }
+      .mission-map__visual { padding: .5rem; }
+      .mission-map__visual svg { min-height: 15rem; }
+      .mission-map__telemetry { grid-template-columns: 1fr; gap: .1rem; }
+      .mission-map__telemetry dd { margin-bottom: .5rem; }
+      .mission-map__controls { display: grid; grid-template-columns: 1fr; }
+      .mission-map__controls button { width: 100%; }
+      .swatch { border-right: 0; border-bottom: 1px solid var(--rule); }
+      .swatch:last-child { border-bottom: 0; }
+      .frame-media { box-shadow: .5rem .5rem 0 #030405; }
+      .frame figcaption { grid-template-columns: 1fr; gap: .35rem; }
+      .footer-row { flex-direction: column; }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .quick-links a, .companion > a { transition: background-color 140ms linear, color 140ms linear, border-color 140ms linear; }
+      .hero-plate .descent-vector { stroke-dasharray: 8 10; animation: drift 8s linear infinite; }
+      .mission-map__node--current circle { animation: waypoint-hold 3.2s cubic-bezier(.42,0,.18,1) 2; transform-box: fill-box; transform-origin: center; }
+      @keyframes drift { to { stroke-dashoffset: -72; } }
+      @keyframes waypoint-hold { 0%, 24%, 100% { opacity: 1; scale: 1; } 12% { opacity: .62; scale: 1.28; } }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; }
+    }
+    @media (forced-colors: active) {
+      body::before { display: none; }
+      .hero-plate, .system-list > div, .mission-map__visual, .mission-map__details, .mission-map__table-wrap, .companion, .frame-media, .principle { border: 2px solid CanvasText; }
+      .mission-map__marker circle, .mission-map__node circle, .mission-map__route, .mission-map__route-progress, .mission-map__reference-rule { stroke: CanvasText; }
+      .mission-map__marker path { fill: CanvasText; }
+      .mission-map__body-texture, .mission-map__visual::before, .mission-map__details::before { display: none; }
+      .mission-map__gate-readout, .mission-map__reference-readout { border-left-color: CanvasText; }
+      .companion::before, .kicker.alert, .frame-index, .principle-number { color: CanvasText; background: Canvas; }
+      .swatch { forced-color-adjust: none; }
+    }
+  </style>
+</head>
+<body>
+<a class="skip-link" href="#main-content">Skip to presentation</a>
+<header class="masthead">
+  <div class="shell masthead-row">
+    <img class="brand" src="../../art/brand/qompute-lockup-400.png" alt="Official QomputeAI logo, pronounced compute A-I." width="380" height="400">
+    <p class="masthead-meta"><strong>FLIGHTCORE CONCEPT SYSTEM / CASE 001</strong><span>Blood + WebAssembly · independent educational fiction</span></p>
+  </div>
+</header>
+
+<main id="main-content">
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="shell hero-grid">
+      <div class="hero-copy">
+        <p class="kicker alert">A mission shaped by margins</p>
+        <h1 id="hero-title">Lunar Passage</h1>
+        <p class="lede">An Artemis-era survival and mission-management game about evidence, reserves, and the decisions that keep a crew’s return path open.</p>
+        <p class="hero-note"><strong>Independent educational fiction.</strong> This design is not affiliated with or endorsed by NASA, its partners, or any contractor. Simulation authority remains in Blood while QomputeAI systems explain state, forecasts, and legal choices.</p>
+        <nav class="quick-links" aria-label="Specification links">
+          <a href="../../SPEC.md">Product specification</a>
+          <a href="../../docs/05-ux-art-audio.md">Visual direction</a>
+          <a href="../../docs/06-technical-architecture.md">Architecture</a>
+        </nav>
+      </div>
+      <div class="hero-plate" aria-hidden="true">
+        <svg viewBox="0 0 560 620" focusable="false">
+          <defs>
+            <pattern id="heroDots" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.1" fill="#f0eadc" opacity=".3"/></pattern>
+            <pattern id="heroHatch" width="11" height="11" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><path d="M0 0V11" stroke="#f0eadc" stroke-opacity=".22" stroke-width="2"/></pattern>
+          </defs>
+          <path d="M0 478l72-49 77 17 69-76 79 44 58-101 74 58 55-25 76 29v245H0z" fill="#111316"/>
+          <path d="M0 478l72-49 77 17 69-76 79 44 58-101 74 58 55-25 76 29" fill="none" stroke="#f0eadc" stroke-width="3"/>
+          <path d="M0 486l72-49 77 17 69-76 79 44 58-101 74 58 55-25 76 29v237H0z" fill="url(#heroHatch)"/>
+          <g transform="translate(205 105)"><path d="M74 0L40 45h68zM40 45h68l18 103H22z" fill="#090a0c" stroke="#f0eadc" stroke-width="4"/><path d="M28 116L0 175M120 116l32 59M15 175h-30M137 175h31M45 146l-19 54M102 146l19 54" fill="none" stroke="#f0eadc" stroke-width="5"/><path d="M35 200H16M112 200h20" stroke="#f0eadc" stroke-width="8"/><path d="M50 69h24v28H50z" fill="url(#heroDots)" stroke="#f0eadc"/></g>
+          <path class="descent-vector" d="M278 306c31 33 51 64 68 111" fill="none" stroke="#d9483b" stroke-width="4"/>
+          <circle cx="346" cy="417" r="10" fill="#07080a" stroke="#d9483b" stroke-width="4"/>
+          <path d="M395 391l28-16 22 12 21-19 24 9" fill="none" stroke="#f0eadc" stroke-width="2"/>
+          <text x="390" y="430" fill="#ff7567" font-family="ui-monospace,monospace" font-size="13" font-weight="700" letter-spacing="2">DIVERT VECTOR</text>
+          <text x="22" y="585" fill="#aaa59a" font-family="ui-monospace,monospace" font-size="12">ALT 1,840 m / V/S −24.8 m/s / DRIFT 6.2 m/s E</text>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <section class="shell" aria-labelledby="systems-title">
+    <div class="section-head"><div><p class="kicker">Computing family / clear purposes</p><h2 id="systems-title">Named for the work.</h2></div><p>QomputeAI labels belong to the computing layer. Physical hatches, pumps, suits, and vehicles remain unbranded.</p></div>
+    <div class="system-layout">
+      <div class="system-copy"><p><strong>QomputeAI Mission Companion</strong> is the optional, separately scoped seat for structured observations and proposals. The Mission Companion appears through the QomputeAI Mission Network only when the host enables it.</p><p>Every status remains readable as text and iconography. Color supports the hierarchy but never carries authority by itself.</p></div>
+      <dl class="system-list">
+        <div><dt>QomputeAI FlightCore</dt><dd>Persistent mission state, margins, and decisions.</dd></div>
+        <div><dt>QomputeAI Guidance</dt><dd>Flight paths, landing solutions, and forecasts.</dd></div>
+        <div><dt>QomputeAI Diagnostics</dt><dd>Measured faults, causes, and consequence ranges.</dd></div>
+        <div><dt>QomputeAI Mission Network</dt><dd>Private-room presence, revision confidence, and authority.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="mission-map-section" aria-labelledby="mission-map-title">
+    <div class="shell">
+      <div class="section-head">
+        <div><p class="kicker">QomputeAI Guidance / route projection</p><h2 id="mission-map-title">The passage has weight.</h2></div>
+        <p>This route connects mission commitments from launch through recovery. It exposes physical scale, time, system gates, abort options, and transition boundaries without letting map animation advance the mission.</p>
+      </div>
+      <div id="mission-map" aria-describedby="mission-map-introduction">
+        <p id="mission-map-introduction"><strong>Mission map design preview.</strong> Loading authored scenario telemetry. This preview is not an authoritative game command and does not display live NASA mission data.</p>
+      </div>
+      <noscript><p>The interactive mission map requires JavaScript. The authored route and complete waypoint contract remain available in <a href="../../docs/21-mission-route-waypoints-and-telemetry.md">the mission route specification</a>.</p></noscript>
+    </div>
+  </section>
+
+  <section class="companion-section" aria-label="Live QomputeAI Mission Companion handoff">
+    <div class="shell companion-wrap">
+      <div id="qomputeai-mission-companion" class="companion" aria-label="QomputeAI Mission Companion connection">
+        <h2>QomputeAI Mission Companion</h2>
+        <p role="status">Local Blood Wasm is loading.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="concepts" aria-labelledby="concepts-title">
+    <div class="shell">
+      <div class="section-head"><div><p class="kicker alert">Production targets / 1600 × 900</p><h2 id="concepts-title">Evidence under hard light.</h2></div><p>Each original vector plate puts condition, safety margin, and next action ahead of decorative telemetry. Engraving, halftone, and scanline texture remain outside reading surfaces.</p></div>
+      <div class="frames">
+        <figure class="frame"><div class="frame-media"><img src="../../art/concepts/mission-screen.svg" alt="QomputeAI FlightCore noir descent dossier with five labeled mission margins, engraved lander and terrain linework, a red decision timeline, a human commander recommending a divert, and three approach actions with costs."></div><figcaption><span class="frame-index">01 / FLIGHT</span><span><strong>Guided descent</strong>QomputeAI Guidance turns terrain, fuel, and abort margin into one focused decision.</span></figcaption></figure>
+        <figure class="frame"><div class="frame-media"><img src="../../art/concepts/airlock-danger.svg" alt="QomputeAI Diagnostics noir case file with a hard white airlock cutaway, red leak boundary and gas vectors, measured pressure trend, reduced oxygen margin, and three response actions."></div><figcaption><span class="frame-index">02 / SYSTEMS</span><span><strong>Physical consequence</strong>QomputeAI Diagnostics connects the failed boundary, measured loss, revised forecast, and available responses.</span></figcaption></figure>
+        <figure class="frame"><div class="frame-media"><img src="../../art/concepts/mission-network-team.svg" alt="QomputeAI Mission Network noir operations board with four human roles, Blood-validated revision 123, legal actions, and a separate dashed non-authoritative QomputeAI Mission Companion proposal labeled proposal-only and direct-action-off."></div><figcaption><span class="frame-index">03 / NETWORK</span><span><strong>Team authority</strong>Current revisioned events and human roles remain separate from the optional Mission Companion proposal and model handoff.</span></figcaption></figure>
+        <figure class="frame"><div class="frame-media"><img src="../../art/concepts/mission-route-dossier.svg" alt="QomputeAI Guidance noir route dossier showing separate schematic Earth-departure, Earth-to-Moon, and lunar-local reference frames; mission waypoint states; current lunar orbit insertion telemetry; a system gate; an abort option; and an inter-level boundary."></div><figcaption><span class="frame-index">04 / PASSAGE</span><span><strong>Mission route</strong>Three explicitly non-scale reference frames connect waypoint travel, system gates, telemetry, abort options, and level changes without implying one literal spatial scale.</span></figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="shell" aria-labelledby="principles-title">
+    <div class="section-head"><div><p class="kicker">Interface discipline</p><h2 id="principles-title">Readable under pressure.</h2></div><p>The noir treatment sharpens hierarchy without transferring authority to texture, animation, generated prose, or signal red.</p></div>
+    <div class="principles">
+      <article class="principle"><span class="principle-number">01 / CAUSE</span><h3>Cause before spectacle</h3><p>A danger scene names the mechanism and measured consequence before asking for a choice.</p></article>
+      <article class="principle"><span class="principle-number">02 / MARGIN</span><h3>Margins stay visible</h3><p>Reserve, energy, life support, crew, and hardware keep stable positions as the mission changes.</p></article>
+      <article class="principle"><span class="principle-number">03 / AUTHORITY</span><h3>Canvas is not authority</h3><p>Every map, status, event, and action keeps a keyboard-operable semantic equivalent.</p></article>
+      <article class="principle"><span class="principle-number">04 / ABORT</span><h3>Abort is a skill</h3><p>A safe partial mission can be stronger than spending the final margin on an objective.</p></article>
+    </div>
+    <div class="palette" aria-label="Lunar Passage noir interface color tokens">
+      <div class="swatch" style="background:#07080a;color:#f0eadc">FIELD / #07080A</div>
+      <div class="swatch" style="background:#0d0f12;color:#f0eadc">DOSSIER / #0D0F12</div>
+      <div class="swatch" style="background:#f0eadc;color:#07080a">PAPER / #F0EADC</div>
+      <div class="swatch" style="background:#d9483b;color:#07080a">SIGNAL / #D9483B</div>
+    </div>
+  </section>
+</main>
+
+<footer><div class="shell footer-row"><span>Lunar Passage · design presentation</span><span>Original vector compositions · official QomputeAI brand assets</span></div></footer>
+<script type="module" src="./mission-map-bootstrap.mjs"></script>
+<script type="module" src="./mission-companion-bootstrap.mjs"></script>
+</body>
+</html>

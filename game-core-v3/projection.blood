@@ -1,0 +1,168 @@
+namespace game.core_v3
+
+pub fn cue_code(session: Session) -> u32 {
+    if session.phase is .Debrief {
+        return match session.ending {
+            .CompleteSuccess => 17
+            .QualifiedSuccess => 17
+            .SafePartial => 18
+            .MissionFailure => 19
+            .NotEnded => 0
+        }
+    }
+    if session.phase is .SurfaceEva {
+        return match session.latest.outcome_code {
+            40 => 13
+            41 => 14
+            42 => 15
+            43 => 15
+            44 => 15
+            45 => 14
+            46 => 12
+            47 => 13
+            48 => 12
+            _ => 13
+        }
+    }
+    if session.phase is .AirlockEvent { return 13 }
+    if session.phase is .Descent {
+        if session.latest.outcome_code == 34 {
+            return match session.descent.landing_quality {
+                .Precision => 7
+                .Safe => 8
+                .Hard => 9
+                .Unknown => 6
+            }
+        }
+        return 6
+    }
+    if session.phase is .Ascent { return 15 }
+    if session.phase is .EarthReturn { return 16 }
+    match session.latest.outcome_code {
+        1 => 1
+        2 => 2
+        3 => 3
+        13 => 3
+        14 => 5
+        20 => 4
+        21 => 4
+        _ => 0
+    }
+}
+
+pub fn observation(session: Session, valid: u32, failure_code: u32) -> [u32; 64] {
+    let words: [u32; 64] = [0u32; 64]
+    words[0] = ABI_VERSION
+    words[1] = RULES_VERSION
+    words[2] = CONTENT_VERSION
+    words[3] = valid
+    words[4] = phase_code(session.phase)
+    words[5] = word_u32(session.revision)
+    words[6] = session.route_waypoint
+    words[7] = event_code(session.pending_event)
+    words[8] = if session.phase is .Ascent || session.phase is .EarthReturn {
+        session.ret.step
+    } else {
+        session.substate
+    }
+    words[9] = word_u32(session.resources.reserve_gas_g)
+    words[10] = word_u32(session.resources.propellant_g)
+    words[11] = word_u32(session.resources.energy_wh)
+    words[12] = word_u32(session.resources.hardware_bp)
+    words[13] = word_u32(session.resources.crew_bp)
+    words[14] = word_u32(session.resources.science_points)
+    words[15] = word_u32(session.plan.funding_credits)
+    words[16] = word_u32(session.plan.schedule_days)
+    words[17] = word_u32(session.resources.suit_oxygen_g)
+    words[18] = word_u32(session.resources.suit_energy_wh)
+    words[19] = word_u32(session.resources.dust_ppm)
+    words[20] = word_u32(session.descent.altitude_m)
+    words[21] = word_u32(session.descent.vertical_speed_cm_s)
+    words[22] = word_u32(session.descent.horizontal_speed_cm_s)
+    words[23] = word_u32(session.descent.guidance_bp)
+    words[24] = word_u32(session.descent.target_quality_bp)
+    words[25] = word_u32(session.descent.leg_load_bp)
+    words[26] = landing_code(session.descent.landing_quality)
+    words[27] = session.airlock.pressure_kpa
+    words[28] = session.eva.x
+    words[29] = session.eva.y
+    words[30] = session.eva.turns
+    words[31] = session.eva.objectives
+    words[32] = ending_code(session.ending)
+    words[33] = session.latest.event_code
+    words[34] = session.latest.outcome_code
+    words[35] = word_u32(session.latest.event_draw_ppm)
+    words[36] = word_u32(session.latest.outcome_draw_ppm)
+    let digest = state_digest(session)
+    words[37] = digest_low(digest)
+    words[38] = digest_high(digest)
+    words[39] = profile_code(session.plan.profile)
+    words[40] = pressure_code(session.plan.pressure)
+    words[41] = cargo_code(session.plan.cargo)
+    words[42] = return_policy_code(session.plan.return_policy)
+    words[43] = nav_resolution_code(session.nav_resolution)
+    words[44] = if session.phase is .SurfaceEva && session.substate == 1 {
+        eva_objective_code(session.eva.x, session.eva.y)
+    } else {
+        0
+    }
+    words[45] = session.eva.surface_objectives_completed
+    words[46] = session.ret.step
+    words[47] = cause_code(session.debrief.cause)
+    words[48] = session.debrief.safety
+    words[49] = session.debrief.science
+    words[50] = session.debrief.cost
+    words[51] = session.debrief.schedule
+    words[52] = session.debrief.hardware
+    words[53] = session.debrief.risk
+    words[54] = cue_code(session)
+    words[55] = failure_code
+    words
+}
+
+pub fn legal_action_codes(session: Session) -> Vec<u32> {
+    let codes: Vec<u32> = []
+    for code in 1u32..=MAX_ACTION_CODE {
+        let .Some(action) = action_from_code(code) else { continue }
+        if legal_action(session, action) && action_parameter_valid(action, 0) {
+            codes.push(action_code(action))
+        }
+    }
+    codes
+}
+
+pub fn history_words(session: Session) -> Vec<u32> {
+    let words: Vec<u32> = []
+    words.push(session.history.len().to_u32())
+    for record in session.history {
+        words.push(word_u32(record.sequence))
+        words.push(phase_code(record.phase_before))
+        words.push(record.action_code)
+        words.push(record.event_code)
+        words.push(record.outcome_code)
+        words.push(word_u32(record.gas_after))
+        words.push(word_u32(record.propellant_after))
+        words.push(digest_low(record.digest_after))
+    }
+    words
+}
+
+pub fn legal_words(session: Session) -> Vec<u32> {
+    let codes = legal_action_codes(session)
+    let words: Vec<u32> = []
+    words.push(codes.len().to_u32())
+    for code in codes { words.push(code) }
+    words
+}
+
+pub fn write_observation(out: std.ffi.MutPtr<u32>, words: [u32; 64]) needs { std.Unsafe } {
+    for i in 0..64u64 {
+        out.write_at(i, words[i])
+    }
+}
+
+pub fn write_words(out: std.ffi.MutPtr<u32>, words: Vec<u32>) needs { std.Unsafe } {
+    for i in 0..words.len() {
+        out.write_at(i, words[i])
+    }
+}

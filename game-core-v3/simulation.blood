@@ -1,0 +1,757 @@
+namespace game.core_v3
+
+priv fn set_latest(move session: Session, event: u32, outcome: u32, event_draw: u64, outcome_draw: u64) -> Session {
+    session.latest = LatestRecord {
+        event_code: event,
+        outcome_code: outcome,
+        event_draw_ppm: event_draw,
+        outcome_draw_ppm: outcome_draw,
+    }
+    session
+}
+
+priv fn preserve_event(move session: Session, outcome: u32) -> Session {
+    let latest = session.latest
+    set_latest(session, latest.event_code, outcome, latest.event_draw_ppm, latest.outcome_draw_ppm)
+}
+
+priv fn finish_transit_event(move session: Session) -> Session {
+    session.pending_event = .None
+    session.transit_events_resolved += 1
+    session.substate = 2
+    session.route_waypoint = 2
+    session
+}
+
+priv fn trigger_transit_event(move session: Session) -> Session {
+    let pair = session.event_rng.draw_ppm()
+    session.event_rng = pair.0
+    let event = next_transit_event(session, pair.1)
+    if session.transit_events_resolved == 0 {
+        session.transit_first_event = event
+    }
+    if event is .NavigationResidual {
+        session.nav_event_severity_bp = 400 + (pair.1 % 1_600)
+    }
+    session.pending_event = event
+    session.substate = 1
+    session = set_latest(session, event_code(event), if event is .AirlockSealContamination { 20 } else { 21 }, pair.1, 0)
+    session
+}
+
+priv fn resolve_airlock_to_ascent(move session: Session) -> Session {
+    session.pending_event = .None
+    session.substate = 0
+    session.airlock.pressure_kpa = 101
+    session.eva.objectives |= 16
+    session.phase = .Ascent
+    session.ret.step = 0
+    session.route_waypoint = 7
+    session
+}
+
+priv fn finish_with_ending(move session: Session, ending: Ending, cause: DebriefCause, outcome: u32) -> Session {
+    session.ending = ending
+    session.phase = .Debrief
+    session.substate = 0
+    session.pending_event = .None
+    session.route_waypoint = 12
+    session.debrief = debrief_scores(session, ending, cause)
+    session = set_latest(session, 0, outcome, 0, 0)
+    session
+}
+
+pub fn debrief_scores(session: Session, ending: Ending, cause: DebriefCause) -> Debrief {
+    let landing_bonus = match session.descent.landing_quality {
+        .Precision => 1_000
+        .Safe => 500
+        .Hard => 0
+        .Unknown => 0
+    }
+    let safety_raw = (session.resources.crew_bp + session.resources.hardware_bp) / 2 + landing_bonus
+    let safety = if session.airlock_isolated { sub_floor(safety_raw, 1_000) } else { safety_raw }
+    let science = session.resources.science_points * 5
+    let cost = session.plan.funding_credits / 10
+    let schedule = session.plan.schedule_days * 700
+    let guidance_penalty = sub_floor(10_000, session.descent.guidance_bp) / 4
+    let dust_penalty = session.resources.dust_ppm / 100
+    let isolation_penalty = if session.airlock_isolated { 1_500 } else { 0 }
+    let free_return_penalty = if session.free_return_protected { 0 } else { 500 }
+    let risk_raw = 10_000
+        - if guidance_penalty + dust_penalty + isolation_penalty + free_return_penalty > 10_000 {
+            10_000
+        } else {
+            guidance_penalty + dust_penalty + isolation_penalty + free_return_penalty
+        }
+    Debrief {
+        cause,
+        safety: word_u32(if safety > 10_000 { 10_000 } else { safety }),
+        science: word_u32(if science > 10_000 { 10_000 } else { science }),
+        cost: word_u32(if cost > 10_000 { 10_000 } else { cost }),
+        schedule: word_u32(if schedule > 10_000 { 10_000 } else { schedule }),
+        hardware: word_u32(if session.resources.hardware_bp > 10_000 { 10_000 } else { session.resources.hardware_bp }),
+        risk: word_u32(risk_raw),
+    }
+}
+
+priv fn landing_quality_for(session: Session) -> LandingQuality {
+    if session.descent.vertical_speed_cm_s <= 150
+        && session.descent.horizontal_speed_cm_s <= 80
+        && session.descent.leg_load_bp <= 5_000
+        && session.descent.target_quality_bp >= 7_000
+    {
+        .Precision
+    } else if session.descent.vertical_speed_cm_s <= 350
+        && session.descent.horizontal_speed_cm_s <= 200
+        && session.descent.leg_load_bp <= 8_500
+    {
+        .Safe
+    } else {
+        .Hard
+    }
+}
+
+priv fn enact_landing(move session: Session, parameter: u32) -> Session {
+    session.descent.guidance_bp = add_cap(session.descent.guidance_bp, parameter.to_u64() * 30, 10_000)
+    session.descent.vertical_speed_cm_s = sub_floor(session.descent.vertical_speed_cm_s, parameter.to_u64() * 2)
+    session.descent.horizontal_speed_cm_s = sub_floor(session.descent.horizontal_speed_cm_s, parameter.to_u64())
+    let impact = session.descent.vertical_speed_cm_s + session.descent.horizontal_speed_cm_s / 2
+    session.descent.leg_load_bp = add_cap(session.descent.leg_load_bp, impact, 20_000)
+    session.descent.leg_load_bp = sub_floor(session.descent.leg_load_bp, parameter.to_u64() * 20)
+    session.descent.altitude_m = 0
+    if session.descent.vertical_speed_cm_s > 1_200 || session.descent.leg_load_bp > 14_000 {
+        session.descent.landing_quality = .Hard
+        return finish_with_ending(session, .MissionFailure, .VehicleLoss, 90)
+    }
+    let quality = landing_quality_for(session)
+    session.descent.landing_quality = quality
+    match quality {
+        .Precision => {
+            session.resources.hardware_bp = sub_floor(session.resources.hardware_bp, 200)
+            session.resources.crew_bp = sub_floor(session.resources.crew_bp, 100)
+            session.resources.science_points += 250
+            session.resources.dust_ppm += 300
+            session.resources.suit_oxygen_g = 8_300
+            session.resources.suit_energy_wh = 2_550
+        }
+        .Safe => {
+            session.resources.hardware_bp = sub_floor(session.resources.hardware_bp, 500)
+            session.resources.crew_bp = sub_floor(session.resources.crew_bp, 300)
+            session.resources.dust_ppm += 800
+            session.resources.suit_oxygen_g = 8_000
+            session.resources.suit_energy_wh = 2_400
+        }
+        _ => {
+            session.resources.hardware_bp = sub_floor(session.resources.hardware_bp, 2_500)
+            session.resources.crew_bp = sub_floor(session.resources.crew_bp, 1_500)
+            session.resources.energy_wh = sub_floor(session.resources.energy_wh, 500)
+            session.resources.dust_ppm += 2_500
+            session.resources.suit_oxygen_g = 7_500
+            session.resources.suit_energy_wh = 2_100
+        }
+    }
+    session.landing_completed = true
+    session.eva.x = LANDER_X
+    session.eva.y = LANDER_Y
+    session.eva.turns = 0
+    session.eva.objectives |= 64
+    session.eva.current_objective = 0
+    session.phase = .SurfaceEva
+    session.substate = 0
+    session.route_waypoint = 5
+    session = set_latest(session, 0, 34, 0, 0)
+    session
+}
+
+priv fn enact(move session: Session, action: Action, parameter: u32) -> Session {
+    match action {
+        .PlanningProfileMargin => session.plan.profile = .MarginFirst
+        .PlanningProfileScience => session.plan.profile = .ScienceForward
+        .PlanningPressureRepeat => {
+            session.plan.pressure = .RepeatCycleTest
+            session.plan.schedule_days = 14
+            session.plan.funding_credits = 90_000
+        }
+        .PlanningPressureAccept => {
+            session.plan.pressure = .AcceptOperatingLimit
+            session.plan.schedule_days = 12
+            session.plan.funding_credits = 100_000
+        }
+        .PlanningCargoSealKit => session.plan.cargo = .SealKit
+        .PlanningCargoVolatiles => session.plan.cargo = .VolatilesInstrument
+        .PlanningReturnProtected => session.plan.return_policy = .Protected
+        .PlanningReturnExtended => session.plan.return_policy = .Extended
+        .PlanningCommit => {
+            let margin = session.plan.profile is .MarginFirst
+            session.resources.reserve_gas_g = if margin { 12_000 } else { 10_000 }
+            session.resources.propellant_g = if margin { 18_000 } else { 15_500 }
+            session.resources.energy_wh = if margin { 9_000 } else { 7_800 }
+            session.resources.hardware_bp = 10_000
+            session.resources.crew_bp = 10_000
+            session.resources.science_points = if session.plan.cargo is .VolatilesInstrument { 250 } else { 0 }
+            if !margin { session.resources.science_points += 250 }
+            session.phase = .Launch
+            session.substate = 0
+            session = set_latest(session, 0, 1, 0, 0)
+        }
+        .LaunchCheckout => {
+            session.phase = .Transit
+            session.substate = 0
+            session = set_latest(session, 0, 2, 0, 0)
+        }
+        .TransitCommitTli => {
+            session.route_waypoint = 1
+            session = trigger_transit_event(session)
+            session.latest.outcome_code = 3
+        }
+        .TransitAdvanceWatch => {
+            session.plan.schedule_days = sub_floor(session.plan.schedule_days, 1)
+            session.resources.energy_wh = sub_floor(session.resources.energy_wh, 100)
+            session.resources.crew_bp = add_cap(session.resources.crew_bp, 150, 10_000)
+            session = trigger_transit_event(session)
+            session.latest.outcome_code = 4
+        }
+        .TransitNavCorrect => {
+            let cost = nav_correct_cost(session, parameter)
+            session.resources.propellant_g -= cost
+            session.resources.energy_wh = sub_floor(session.resources.energy_wh, 50)
+            session.nav_quality_bp = add_cap(session.nav_quality_bp, 2_500 + parameter.to_u64() * 25, 10_000)
+            session.nav_resolution = .CorrectNow
+            session = preserve_event(session, 10)
+            session = finish_transit_event(session)
+        }
+        .TransitNavGather => {
+            session.resources.hardware_bp = sub_floor(session.resources.hardware_bp, 150)
+            session.resources.energy_wh = sub_floor(session.resources.energy_wh, 250)
+            session.resources.science_points += 100 + parameter.to_u64()
+            session.plan.schedule_days = sub_floor(session.plan.schedule_days, 1)
+            session.nav_quality_bp = add_cap(session.nav_quality_bp, 1_500 + parameter.to_u64() * 20, 10_000)
+            session.nav_resolution = .GatherObservation
+            session = preserve_event(session, 11)
+            session = finish_transit_event(session)
+        }
+        .TransitNavFreeReturn => {
+            session.resources.science_points = sub_floor(session.resources.science_points, 500)
+            session.free_return_protected = true
+            session.nav_quality_bp = add_cap(session.nav_quality_bp, 500, 10_000)
+            session.nav_resolution = .ProtectFreeReturn
+            session = preserve_event(session, 12)
+            session = finish_transit_event(session)
+        }
+        .TransitContinueCoast => {
+            session.phase = .LunarApproach
+            session.substate = 0
+            session.route_waypoint = 3
+            session = set_latest(session, 0, 13, 0, 0)
+        }
+        .ApproachCapture => {
+            let cost = capture_propellant_cost(parameter)
+            session.resources.propellant_g -= cost
+            session.resources.energy_wh = sub_floor(session.resources.energy_wh, 200)
+            session.nav_quality_bp = add_cap(session.nav_quality_bp, parameter.to_u64() * 20, 10_000)
+            session.substate = 1
+            session.route_waypoint = 3
+            session = set_latest(session, 0, 14, 0, 0)
+        }
+        .ApproachCommitLanding => {
+            session.phase = .Descent
+            session.substate = 1
+            session.descent.altitude_m = 12_000
+            session.descent.vertical_speed_cm_s = 0
+            session.descent.horizontal_speed_cm_s = 0
+            session.descent.guidance_bp = session.nav_quality_bp
+            session.descent.target_quality_bp = 7_500
+            session.descent.leg_load_bp = 1_000
+            session.descent.landing_quality = .Unknown
+            session.descent.target = .Primary
+            session.descent.hazard_scanned = false
+            session.descent.final_correction_used = false
+            session.route_waypoint = 4
+            session = set_latest(session, 0, 15, 0, 0)
+        }
+        .DescentTargetPrimary => {
+            session.descent.target = .Primary
+            session.descent.target_quality_bp = add_cap(session.descent.target_quality_bp, 500, 10_000)
+            session.descent.guidance_bp = add_cap(session.descent.guidance_bp, 200, 10_000)
+            session.substate = 2
+            session = set_latest(session, 0, 20, 0, 0)
+        }
+        .DescentTargetAlternate => {
+            session.descent.target = .Alternate
+            session.descent.target_quality_bp = add_cap(session.descent.target_quality_bp, 1_200, 10_000)
+            session.descent.guidance_bp = sub_floor(session.descent.guidance_bp, 300)
+            session.resources.propellant_g -= 300
+            session.resources.science_points += 100
+            session.substate = 2
+            session = set_latest(session, 0, 21, 0, 0)
+        }
+        .DescentBrakingEfficient => {
+            session.resources.propellant_g -= braking_cost(action, parameter)
+            session.descent.vertical_speed_cm_s = 4_200 - parameter.to_u64() * 10
+            session.descent.horizontal_speed_cm_s = 800 - parameter.to_u64() * 3
+            session.descent.guidance_bp = add_cap(session.descent.guidance_bp, parameter.to_u64() * 20, 10_000)
+            session.descent.leg_load_bp = add_cap(session.descent.leg_load_bp, 800, 20_000)
+            session.descent.altitude_m = 8_000
+            session.substate = 3
+            session = set_latest(session, 0, 22, 0, 0)
+        }
+        .DescentBrakingBalanced => {
+            session.resources.propellant_g -= braking_cost(action, parameter)
+            session.descent.vertical_speed_cm_s = 3_400 - parameter.to_u64() * 10
+            session.descent.horizontal_speed_cm_s = 600 - parameter.to_u64() * 3
+            session.descent.guidance_bp = add_cap(session.descent.guidance_bp, 300 + parameter.to_u64() * 20, 10_000)
+            session.descent.leg_load_bp = add_cap(session.descent.leg_load_bp, 500, 20_000)
+            session.descent.altitude_m = 8_000
+            session.substate = 3
+            session = set_latest(session, 0, 23, 0, 0)
+        }
+        .DescentBrakingConservative => {
+            session.resources.propellant_g -= braking_cost(action, parameter)
+            session.descent.vertical_speed_cm_s = 2_500 - parameter.to_u64() * 8
+            session.descent.horizontal_speed_cm_s = 400 - parameter.to_u64() * 2
+            session.descent.guidance_bp = add_cap(session.descent.guidance_bp, 600 + parameter.to_u64() * 20, 10_000)
+            session.descent.leg_load_bp = add_cap(session.descent.leg_load_bp, 200, 20_000)
+            session.descent.altitude_m = 8_000
+            session.substate = 3
+            session = set_latest(session, 0, 24, 0, 0)
+        }
+        .DescentHazardDivert => {
+            session.resources.propellant_g -= hazard_cost(action, parameter)
+            session.descent.target_quality_bp = add_cap(session.descent.target_quality_bp, 400 + parameter.to_u64() * 20, 10_000)
+            session.descent.guidance_bp = add_cap(session.descent.guidance_bp, 300 + parameter.to_u64() * 15, 10_000)
+            session.descent.leg_load_bp = sub_floor(session.descent.leg_load_bp, 300)
+            session.descent.vertical_speed_cm_s += 200
+            session.descent.altitude_m = 5_000
+            session.substate = 4
+            session = set_latest(session, 0, 25, 0, 0)
+        }
+        .DescentHazardScan => {
+            session.resources.propellant_g -= 100
+            session.resources.energy_wh = sub_floor(session.resources.energy_wh, 150)
+            session.descent.target_quality_bp = add_cap(session.descent.target_quality_bp, 1_500, 10_000)
+            session.descent.guidance_bp = add_cap(session.descent.guidance_bp, 1_200, 10_000)
+            session.descent.leg_load_bp = sub_floor(session.descent.leg_load_bp, 500)
+            session.descent.hazard_scanned = true
+            session.descent.altitude_m = 5_000
+            session.substate = 4
+            session = set_latest(session, 0, 26, 0, 0)
+        }
+        .DescentHazardContinue => {
+            session.resources.propellant_g -= hazard_cost(action, parameter)
+            session.descent.target_quality_bp = add_cap(session.descent.target_quality_bp, parameter.to_u64() * 10, 10_000)
+            session.descent.guidance_bp = add_cap(session.descent.guidance_bp, parameter.to_u64() * 10, 10_000)
+            session.descent.leg_load_bp = add_cap(session.descent.leg_load_bp, 300, 20_000)
+            session.descent.altitude_m = 5_000
+            session.substate = 4
+            session = set_latest(session, 0, 27, 0, 0)
+        }
+        .DescentApproachCorrect => {
+            session.resources.propellant_g -= approach_cost(action, parameter)
+            session.descent.horizontal_speed_cm_s = sub_floor(session.descent.horizontal_speed_cm_s, 600 + parameter.to_u64() * 8)
+            session.descent.guidance_bp = add_cap(session.descent.guidance_bp, 300, 10_000)
+            session.descent.vertical_speed_cm_s = sub_floor(session.descent.vertical_speed_cm_s, 100)
+            session.descent.altitude_m = 2_500
+            session.substate = 5
+            session = set_latest(session, 0, 28, 0, 0)
+        }
+        .DescentApproachVertical => {
+            session.resources.propellant_g -= approach_cost(action, parameter)
+            session.descent.vertical_speed_cm_s = sub_floor(session.descent.vertical_speed_cm_s, 700 + parameter.to_u64() * 10)
+            session.descent.horizontal_speed_cm_s = sub_floor(session.descent.horizontal_speed_cm_s, parameter.to_u64() * 2)
+            session.descent.guidance_bp = add_cap(session.descent.guidance_bp, 200, 10_000)
+            session.descent.altitude_m = 2_500
+            session.substate = 5
+            session = set_latest(session, 0, 29, 0, 0)
+        }
+        .DescentApproachPreserve => {
+            session.descent.vertical_speed_cm_s += 400
+            session.descent.horizontal_speed_cm_s += 200
+            session.descent.guidance_bp = sub_floor(session.descent.guidance_bp, 300)
+            session.descent.altitude_m = 2_500
+            session.substate = 5
+            session = set_latest(session, 0, 30, 0, 0)
+        }
+        .DescentDustInertial => {
+            let loss = 1_400 - parameter.to_u64() * 10
+            session.descent.guidance_bp = sub_floor(session.descent.guidance_bp, loss)
+            session.descent.vertical_speed_cm_s += 300
+            session.descent.horizontal_speed_cm_s += 200
+            session.descent.altitude_m = 800
+            session.substate = 6
+            session = set_latest(session, 0, 31, 0, 0)
+        }
+        .DescentDustReduce => {
+            session.resources.propellant_g -= dust_cost(action, parameter)
+            session.descent.vertical_speed_cm_s = sub_floor(session.descent.vertical_speed_cm_s, 600 + parameter.to_u64() * 8)
+            session.descent.guidance_bp = add_cap(session.descent.guidance_bp, parameter.to_u64() * 5, 10_000)
+            session.descent.leg_load_bp = sub_floor(session.descent.leg_load_bp, 200)
+            session.descent.altitude_m = 800
+            session.substate = 6
+            session = set_latest(session, 0, 32, 0, 0)
+        }
+        .DescentDustShift => {
+            session.resources.propellant_g -= dust_cost(action, parameter)
+            session.descent.horizontal_speed_cm_s = sub_floor(session.descent.horizontal_speed_cm_s, 500 + parameter.to_u64() * 8)
+            session.descent.target_quality_bp = add_cap(session.descent.target_quality_bp, 500, 10_000)
+            session.descent.guidance_bp = add_cap(session.descent.guidance_bp, 300, 10_000)
+            session.descent.vertical_speed_cm_s = sub_floor(session.descent.vertical_speed_cm_s, 100)
+            session.descent.altitude_m = 800
+            session.substate = 6
+            session = set_latest(session, 0, 33, 0, 0)
+        }
+        .DescentFinalCorrection => {
+            session.resources.propellant_g -= final_correction_cost(parameter)
+            session.descent.guidance_bp = add_cap(session.descent.guidance_bp, 800 + parameter.to_u64() * 10, 10_000)
+            session.descent.vertical_speed_cm_s = sub_floor(session.descent.vertical_speed_cm_s, 150 + parameter.to_u64() * 2)
+            session.descent.horizontal_speed_cm_s = sub_floor(session.descent.horizontal_speed_cm_s, 100 + parameter.to_u64())
+            session.descent.final_correction_used = true
+            session = set_latest(session, 0, 35, 0, 0)
+        }
+        .DescentTouchdown => session = enact_landing(session, parameter)
+        .DescentAbort => {
+            session.resources.propellant_g -= 2_500
+            session.resources.energy_wh = sub_floor(session.resources.energy_wh, 300)
+            session.resources.crew_bp = sub_floor(session.resources.crew_bp, 500)
+            session.pending_event = .None
+            session.descent_aborted = true
+            session.landing_completed = false
+            session.phase = .Ascent
+            session.substate = 1
+            session.ret.step = 1
+            session.route_waypoint = 8
+            session = set_latest(session, 0, 36, 0, 0)
+        }
+        .EvaBegin => {
+            session.substate = 1
+            session.eva.x = LANDER_X
+            session.eva.y = LANDER_Y
+            session.eva.turns = 0
+            session.eva.current_objective = 0
+            session.route_waypoint = 6
+            session = set_latest(session, 0, 40, 0, 0)
+        }
+        .EvaMoveNorth => session = enact_eva_move(session, action)
+        .EvaMoveEast => session = enact_eva_move(session, action)
+        .EvaMoveSouth => session = enact_eva_move(session, action)
+        .EvaMoveWest => session = enact_eva_move(session, action)
+        .EvaCollectSample => {
+            session.resources.suit_oxygen_g -= 250
+            session.resources.suit_energy_wh -= 60
+            session.eva.turns += 1
+            session.eva.objectives |= 1
+            session.eva.surface_objectives_completed += 1
+            session.resources.science_points += 300 + parameter.to_u64() * 2
+            session.resources.hardware_bp = sub_floor(session.resources.hardware_bp, (100 - parameter.to_u64()) / 2)
+            session.resources.dust_ppm += 200
+            session = set_latest(session, 0, 42, 0, 0)
+        }
+        .EvaDeployRelay => {
+            session.resources.suit_oxygen_g -= 200
+            session.resources.suit_energy_wh -= 80
+            session.eva.turns += 1
+            session.eva.objectives |= 2
+            session.eva.surface_objectives_completed += 1
+            session.resources.science_points += 100 + parameter.to_u64()
+            session.relay_deployed = true
+            session = set_latest(session, 0, 43, 0, 0)
+        }
+        .EvaCollectVolatiles => {
+            session.resources.suit_oxygen_g -= 350
+            session.resources.suit_energy_wh -= 100
+            session.eva.turns += 1
+            session.eva.objectives |= 4
+            session.eva.surface_objectives_completed += 1
+            session.resources.science_points += 500 + parameter.to_u64() * 3
+            session.volatile_loaded = true
+            session = set_latest(session, 0, 44, 0, 0)
+        }
+        .EvaCleanSuit => {
+            session.resources.suit_oxygen_g -= 50
+            session.resources.suit_energy_wh -= 20
+            session.eva.turns += 1
+            session.resources.dust_ppm = sub_floor(session.resources.dust_ppm, 1_500)
+            session.resources.crew_bp = add_cap(session.resources.crew_bp, 50, 10_000)
+            session = set_latest(session, 0, 45, 0, 0)
+        }
+        .EvaReturnLander => {
+            session.substate = 2
+            session.eva.objectives |= 8
+            session = set_latest(session, 0, 46, 0, 0)
+        }
+        .EvaIngress => {
+            session.eva.objectives |= 32
+            session.substate = 3
+            let pair = session.event_rng.draw_ppm()
+            session.event_rng = pair.0
+            let threshold = post_eva_seal_threshold(session)
+            if pair.1 < threshold {
+                session.phase = .AirlockEvent
+                session.substate = 1
+                session.pending_event = .AirlockSealContamination
+                session.airlock.pressure_kpa = 60
+                session = set_latest(session, 2, 47, pair.1, 0)
+            } else {
+                session.phase = .Ascent
+                session.substate = 0
+                session.pending_event = .None
+                session.airlock.pressure_kpa = 101
+                session.eva.objectives |= 16
+                session.ret.step = 0
+                session.route_waypoint = 7
+                session = set_latest(session, 0, 48, pair.1, 0)
+            }
+        }
+        .AirlockClean => {
+            let pair = session.outcome_rng.draw_ppm()
+            session.outcome_rng = pair.0
+            let threshold = airlock_clean_threshold(session, parameter)
+            let success = pair.1 < threshold
+            if success {
+                session.resources.reserve_gas_g = sub_floor(session.resources.reserve_gas_g, 500)
+                session.resources.hardware_bp = sub_floor(session.resources.hardware_bp, 100)
+                session.seal_defect_remaining = false
+                session.latest = LatestRecord { event_code: 2, outcome_code: 50, event_draw_ppm: session.latest.event_draw_ppm, outcome_draw_ppm: pair.1 }
+            } else {
+                session.resources.reserve_gas_g = sub_floor(session.resources.reserve_gas_g, 2_000)
+                session.resources.hardware_bp = sub_floor(session.resources.hardware_bp, 900)
+                session.resources.crew_bp = sub_floor(session.resources.crew_bp, 300)
+                session.latest = LatestRecord { event_code: 2, outcome_code: 51, event_draw_ppm: session.latest.event_draw_ppm, outcome_draw_ppm: pair.1 }
+            }
+            if session.phase is .Transit {
+                session = finish_transit_event(session)
+            } else {
+                session = resolve_airlock_to_ascent(session)
+            }
+        }
+        .AirlockIsolate => {
+            session.resources.hardware_bp = sub_floor(session.resources.hardware_bp, 200)
+            session.airlock_isolated = true
+            session.surface_objectives_open = false
+            session.latest = LatestRecord { event_code: 2, outcome_code: 52, event_draw_ppm: session.latest.event_draw_ppm, outcome_draw_ppm: 0 }
+            if session.phase is .Transit {
+                session = finish_transit_event(session)
+            } else {
+                session = resolve_airlock_to_ascent(session)
+            }
+        }
+        .AirlockReserveGas => {
+            session.resources.reserve_gas_g -= 3_800
+            session.resources.crew_bp = add_cap(session.resources.crew_bp, 200, 10_000)
+            session.seal_defect_remaining = false
+            session.latest = LatestRecord { event_code: 2, outcome_code: 53, event_draw_ppm: session.latest.event_draw_ppm, outcome_draw_ppm: 0 }
+            if session.phase is .Transit {
+                session = finish_transit_event(session)
+            } else {
+                session = resolve_airlock_to_ascent(session)
+            }
+        }
+        .AirlockShorten => {
+            session.plan.schedule_days = sub_floor(session.plan.schedule_days, 2)
+            session.resources.science_points = sub_floor(session.resources.science_points, 300)
+            session.latest = LatestRecord { event_code: 2, outcome_code: 54, event_draw_ppm: session.latest.event_draw_ppm, outcome_draw_ppm: 0 }
+            if session.phase is .Transit {
+                session = finish_transit_event(session)
+            } else {
+                session = resolve_airlock_to_ascent(session)
+            }
+        }
+        .ReturnDeparture => {
+            let volatile_extra = if session.volatile_loaded { 500 } else { 0 }
+            session.resources.propellant_g -= 1_500 + volatile_extra
+            session.resources.energy_wh = sub_floor(session.resources.energy_wh, 300)
+            session.resources.reserve_gas_g = sub_floor(session.resources.reserve_gas_g, 200)
+            session.return_gate_passed = true
+            session.substate = 1
+            session.ret.step = 1
+            session.route_waypoint = 8
+            session = set_latest(session, 0, 60, 0, 0)
+        }
+        .ReturnRendezvous => {
+            session.resources.propellant_g -= rendezvous_cost(parameter)
+            session.resources.energy_wh = sub_floor(session.resources.energy_wh, 150)
+            session.nav_quality_bp = add_cap(session.nav_quality_bp, parameter.to_u64() * 10, 10_000)
+            session.phase = .EarthReturn
+            session.substate = 2
+            session.ret.step = 2
+            session.route_waypoint = 9
+            session = set_latest(session, 0, 61, 0, 0)
+        }
+        .ReturnTei => {
+            session.resources.propellant_g -= tei_cost(parameter)
+            session.resources.energy_wh = sub_floor(session.resources.energy_wh, 200)
+            session.nav_quality_bp = add_cap(session.nav_quality_bp, parameter.to_u64() * 15, 10_000)
+            session.substate = 3
+            session.ret.step = 3
+            session.route_waypoint = 10
+            session = set_latest(session, 0, 62, 0, 0)
+        }
+        .ReturnEntry => {
+            session.resources.energy_wh = sub_floor(session.resources.energy_wh, 100)
+            let pair = session.outcome_rng.draw_ppm()
+            session.outcome_rng = pair.0
+            let risk = sub_floor(10_000, session.nav_quality_bp) / 4 + (100 - parameter.to_u64()) * 50
+            let rough = pair.1 < risk
+            if rough {
+                session.resources.crew_bp = sub_floor(session.resources.crew_bp, 500)
+                session.resources.hardware_bp = sub_floor(session.resources.hardware_bp, 400)
+                session.latest = LatestRecord { event_code: 0, outcome_code: 64, event_draw_ppm: 0, outcome_draw_ppm: pair.1 }
+            } else {
+                session.resources.crew_bp = sub_floor(session.resources.crew_bp, 100)
+                session.resources.hardware_bp = sub_floor(session.resources.hardware_bp, 100)
+                session.latest = LatestRecord { event_code: 0, outcome_code: 63, event_draw_ppm: 0, outcome_draw_ppm: pair.1 }
+            }
+            session.substate = 4
+            session.ret.step = 4
+            session.route_waypoint = 11
+        }
+        .ReturnRecover => session = finish_recovery(session)
+        .MissionAbortObjective => {
+            if session.phase is .Planning || session.phase is .Launch {
+                session = finish_with_ending(session, .SafePartial, .SafeAbort, 70)
+            } else if session.resources.crew_bp < 1_500 {
+                session = finish_with_ending(session, .MissionFailure, .CrewLoss, 70)
+            } else if session.resources.hardware_bp < 1_000 || session.resources.reserve_gas_g < 500 {
+                session = finish_with_ending(session, .MissionFailure, .VehicleLoss, 70)
+            } else {
+                session.surface_objectives_open = false
+                session = finish_with_ending(session, .SafePartial, .SafeAbort, 70)
+            }
+        }
+    }
+    session
+}
+
+priv fn enact_eva_move(move session: Session, action: Action) -> Session {
+    let target = match action {
+        .EvaMoveNorth => (session.eva.x, session.eva.y - 1)
+        .EvaMoveEast => (session.eva.x + 1, session.eva.y)
+        .EvaMoveSouth => (session.eva.x, session.eva.y + 1)
+        .EvaMoveWest => (session.eva.x - 1, session.eva.y)
+        _ => (session.eva.x, session.eva.y)
+    }
+    let terrain = eva_terrain_class(target.0, target.1)
+    session.resources.suit_oxygen_g -= terrain_oxygen_cost(terrain)
+    session.resources.suit_energy_wh -= terrain_energy_cost(terrain)
+    session.eva.x = target.0
+    session.eva.y = target.1
+    session.eva.turns += 1
+    session.eva.current_objective = eva_objective_code(target.0, target.1)
+    session.resources.dust_ppm += terrain_dust_ppm(terrain)
+    session.resources.crew_bp = sub_floor(session.resources.crew_bp, 10)
+    session = set_latest(session, 0, 41, 0, 0)
+    session
+}
+
+priv fn finish_recovery(move session: Session) -> Session {
+    let ending = Ending.QualifiedSuccess
+    let cause = DebriefCause.MarginsReduced
+    if session.resources.crew_bp < 1_000 {
+        ending = .MissionFailure
+        cause = .CrewLoss
+    } else if session.resources.hardware_bp < 800 || session.resources.reserve_gas_g < 400 {
+        ending = .MissionFailure
+        cause = .VehicleLoss
+    } else if !session.landing_completed {
+        ending = .SafePartial
+        cause = .SafeAbort
+    } else if session.airlock_isolated || !session.surface_objectives_open {
+        ending = .SafePartial
+        cause = .AirlockIsolated
+    } else if session.eva.surface_objectives_completed == 0 {
+        ending = .SafePartial
+        cause = .ObjectiveDeferred
+    } else if session.resources.science_points >= 1_000
+        && session.resources.crew_bp >= 7_000
+        && session.resources.hardware_bp >= 7_000
+        && session.resources.reserve_gas_g >= 5_000
+        && session.resources.propellant_g >= 3_000
+        && session.eva.surface_objectives_completed >= 2
+        && !(session.descent.landing_quality is .Hard)
+    {
+        ending = .CompleteSuccess
+        cause = .FullObjectivesPreserved
+    } else {
+        ending = .QualifiedSuccess
+        cause = .MarginsReduced
+    }
+    finish_with_ending(session, ending, cause, 65)
+}
+
+pub fn apply(move session: Session, command: Command) -> ApplyResult {
+    if command.expected_revision != session.revision {
+        return .Rejected {
+            session,
+            error: .StaleRevision { expected: command.expected_revision, actual: session.revision },
+        }
+    }
+    let .Some(action) = action_from_code(command.action_code) else {
+        return .Rejected { session, error: .InvalidAction }
+    }
+    if command.action_code > MAX_ACTION_CODE {
+        return .Rejected { session, error: .InvalidAction }
+    }
+    if command.parameter > MAX_PARAMETER || !action_parameter_valid(action, command.parameter) {
+        return .Rejected { session, error: .InvalidParameter }
+    }
+    if action is .MissionAbortObjective && !phase_for_abort(session) {
+        return .Rejected { session, error: .IllegalForPhase }
+    }
+    if !legal_action(session, action) {
+        return .Rejected { session, error: .IllegalForPhase }
+    }
+    let before = session.phase
+    session = enact(session, action, command.parameter)
+    session.revision += 1
+    let digest = state_digest(session)
+    session.history.push(ActionRecord {
+        sequence: session.revision,
+        phase_before: before,
+        action_code: command.action_code,
+        parameter: command.parameter,
+        event_code: session.latest.event_code,
+        outcome_code: session.latest.outcome_code,
+        event_draw_ppm: session.latest.event_draw_ppm,
+        outcome_draw_ppm: session.latest.outcome_draw_ppm,
+        gas_after: session.resources.reserve_gas_g,
+        propellant_after: session.resources.propellant_g,
+        digest_after: digest,
+    })
+    .Accepted(session)
+}
+
+pub fn replay(seed: u64, move commands: Vec<Command>) -> ReplayResult {
+    if commands.len() > MAX_COMMANDS.to_u64() {
+        return .Rejected { index: 0, session: new_session(seed), failure_code: FAILURE_TOO_MANY_COMMANDS }
+    }
+    let session = new_session(seed)
+    for i in 0..commands.len() {
+        let command = commands[i]
+        if command.action_code == 0 || command.action_code > MAX_ACTION_CODE {
+            return .Rejected { index: i, session, failure_code: FAILURE_INVALID_ACTION }
+        }
+        if command.parameter > MAX_PARAMETER {
+            return .Rejected { index: i, session, failure_code: FAILURE_INVALID_PARAMETER }
+        }
+        let .Some(action) = action_from_code(command.action_code) else {
+            return .Rejected { index: i, session, failure_code: FAILURE_INVALID_ACTION }
+        }
+        if !action_parameter_valid(action, command.parameter) {
+            return .Rejected { index: i, session, failure_code: FAILURE_INVALID_PARAMETER }
+        }
+        match apply(move session, command) {
+            .Accepted(next) => session = next
+            .Rejected { session: unchanged, error } => {
+                let failure = match error {
+                    .StaleRevision { .. } => FAILURE_STALE_REVISION
+                    .InvalidAction => FAILURE_INVALID_ACTION
+                    .InvalidParameter => FAILURE_INVALID_PARAMETER
+                    .IllegalForPhase => FAILURE_ILLEGAL_ACTION
+                    .IllegalState => FAILURE_ILLEGAL_ACTION
+                    .InsufficientResources => FAILURE_ILLEGAL_ACTION
+                }
+                return .Rejected { index: i, session: unchanged, failure_code: failure }
+            }
+        }
+    }
+    .Complete(session)
+}

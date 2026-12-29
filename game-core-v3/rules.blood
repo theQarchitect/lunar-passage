@@ -1,0 +1,378 @@
+namespace game.core_v3
+
+priv fn quality_reduction(base: u64, per_point: u64, parameter: u32) -> u64 {
+    let reduction = per_point * parameter.to_u64()
+    if reduction >= base { 0 } else { base - reduction }
+}
+
+pub fn capture_propellant_cost(parameter: u32) -> u64 {
+    quality_reduction(2_200, 8, parameter)
+}
+
+pub fn nav_correct_cost(session: Session, parameter: u32) -> u64 {
+    quality_reduction(1_200, 4, parameter) + session.nav_event_severity_bp / 20
+}
+
+pub fn braking_cost(action: Action, parameter: u32) -> u64 {
+    match action {
+        .DescentBrakingEfficient => quality_reduction(1_800, 6, parameter)
+        .DescentBrakingBalanced => quality_reduction(2_200, 5, parameter)
+        .DescentBrakingConservative => quality_reduction(2_800, 4, parameter)
+        _ => 0
+    }
+}
+
+pub fn hazard_cost(action: Action, parameter: u32) -> u64 {
+    match action {
+        .DescentHazardDivert => quality_reduction(600, 2, parameter)
+        .DescentHazardContinue => quality_reduction(300, 1, parameter)
+        _ => 0
+    }
+}
+
+pub fn approach_cost(action: Action, parameter: u32) -> u64 {
+    match action {
+        .DescentApproachCorrect => quality_reduction(500, 2, parameter)
+        .DescentApproachVertical => quality_reduction(400, 2, parameter)
+        _ => 0
+    }
+}
+
+pub fn dust_cost(action: Action, parameter: u32) -> u64 {
+    match action {
+        .DescentDustReduce => quality_reduction(500, 2, parameter)
+        .DescentDustShift => quality_reduction(700, 2, parameter)
+        _ => 0
+    }
+}
+
+pub fn final_correction_cost(parameter: u32) -> u64 {
+    quality_reduction(300, 1, parameter)
+}
+
+pub fn rendezvous_cost(parameter: u32) -> u64 {
+    quality_reduction(900, 4, parameter)
+}
+
+pub fn tei_cost(parameter: u32) -> u64 {
+    quality_reduction(400, 2, parameter)
+}
+
+pub fn transit_seal_threshold(plan: Plan) -> u64 {
+    match (plan.pressure, plan.cargo) {
+        (.RepeatCycleTest, .SealKit) => 100_000
+        (.RepeatCycleTest, .VolatilesInstrument) => 250_000
+        (.AcceptOperatingLimit, .SealKit) => 550_000
+        (.AcceptOperatingLimit, .VolatilesInstrument) => 800_000
+    }
+}
+
+pub fn post_eva_seal_threshold(session: Session) -> u64 {
+    let base = match (session.plan.pressure, session.plan.cargo) {
+        (.RepeatCycleTest, .SealKit) => 50_000
+        (.RepeatCycleTest, .VolatilesInstrument) => 150_000
+        (.AcceptOperatingLimit, .SealKit) => 300_000
+        (.AcceptOperatingLimit, .VolatilesInstrument) => 600_000
+    }
+    let adjusted = if session.seal_defect_remaining { base } else { base / 4 }
+    let dust_bonus = session.resources.dust_ppm / 4
+    let capped = if dust_bonus > 300_000 { 300_000 } else { dust_bonus }
+    let total = adjusted + capped
+    if total > 950_000 { 950_000 } else { total }
+}
+
+pub fn airlock_clean_threshold(session: Session, parameter: u32) -> u64 {
+    let base = match (session.plan.pressure, session.plan.cargo) {
+        (.RepeatCycleTest, .SealKit) => 900_000
+        (.RepeatCycleTest, .VolatilesInstrument) => 700_000
+        (.AcceptOperatingLimit, .SealKit) => 750_000
+        (.AcceptOperatingLimit, .VolatilesInstrument) => 450_000
+    }
+    let improved = base + parameter.to_u64() * 2_500
+    if improved > 970_000 { 970_000 } else { improved }
+}
+
+priv fn other_transit_event(event: PendingEvent) -> PendingEvent {
+    match event {
+        .NavigationResidual => .AirlockSealContamination
+        .AirlockSealContamination => .NavigationResidual
+        .None => .NavigationResidual
+    }
+}
+
+pub fn next_transit_event(session: Session, draw: u64) -> PendingEvent {
+    if session.transit_events_resolved == 0 {
+        if draw < transit_seal_threshold(session.plan) {
+            .AirlockSealContamination
+        } else {
+            .NavigationResidual
+        }
+    } else {
+        other_transit_event(session.transit_first_event)
+    }
+}
+
+priv fn can_pay(session: Session, gas: u64, propellant: u64, energy: u64) -> bool {
+    session.resources.reserve_gas_g >= gas
+        && session.resources.propellant_g >= propellant
+        && session.resources.energy_wh >= energy
+}
+
+priv fn return_gate_values(session: Session) -> (u64, u64, u64, u64, u64) {
+    let volatile_extra = if session.volatile_loaded { 500 } else { 0 }
+    match session.plan.return_policy {
+        .Protected => (5_000, 4_000 + volatile_extra, 1_500, 4_000, 3_000)
+        .Extended => (3_000, 2_500 + volatile_extra, 800, 2_500, 1_500)
+    }
+}
+
+pub fn return_gate_satisfied(session: Session) -> bool {
+    let gate = return_gate_values(session)
+    session.resources.reserve_gas_g >= gate.0
+        && session.resources.propellant_g >= gate.1
+        && session.resources.energy_wh >= gate.2
+        && session.resources.crew_bp >= gate.3
+        && session.resources.hardware_bp >= gate.4
+}
+
+priv fn eva_move_target(action: Action, x: u32, y: u32) -> (u32, u32) {
+    match action {
+        .EvaMoveNorth => (x, if y == 0 { y } else { y - 1 })
+        .EvaMoveEast => (if x + 1 >= EVA_WIDTH { x } else { x + 1 }, y)
+        .EvaMoveSouth => (x, if y + 1 >= EVA_HEIGHT { y } else { y + 1 })
+        .EvaMoveWest => (if x == 0 { x } else { x - 1 }, y)
+        _ => (x, y)
+    }
+}
+
+priv fn eva_move_legal(session: Session, action: Action) -> bool {
+    if session.phase is .SurfaceEva && session.substate == 1 && session.eva.turns < EVA_MAX_TURNS {
+        let target = eva_move_target(action, session.eva.x, session.eva.y)
+        if target.0 == session.eva.x && target.1 == session.eva.y { return false }
+        if eva_blocked(target.0, target.1) { return false }
+        let terrain = eva_terrain_class(target.0, target.1)
+        let oxygen_cost = terrain_oxygen_cost(terrain)
+        let energy_cost = terrain_energy_cost(terrain)
+        if session.resources.suit_oxygen_g < oxygen_cost || session.resources.suit_energy_wh < energy_cost {
+            return false
+        }
+        let oxygen_after = session.resources.suit_oxygen_g - oxygen_cost
+        let energy_after = session.resources.suit_energy_wh - energy_cost
+        eva_can_return_from(target.0, target.1, oxygen_after, energy_after)
+    } else {
+        false
+    }
+}
+
+priv fn eva_work_reserve_ok(session: Session, oxygen_cost: u64, energy_cost: u64) -> bool {
+    if session.resources.suit_oxygen_g < oxygen_cost || session.resources.suit_energy_wh < energy_cost {
+        return false
+    }
+    let oxygen_after = session.resources.suit_oxygen_g - oxygen_cost
+    let energy_after = session.resources.suit_energy_wh - energy_cost
+    eva_can_return_from(session.eva.x, session.eva.y, oxygen_after, energy_after)
+}
+
+pub fn legal_action(session: Session, action: Action) -> bool {
+    match session.phase {
+        .Planning => match action {
+            .PlanningProfileMargin => true
+            .PlanningProfileScience => true
+            .PlanningPressureRepeat => true
+            .PlanningPressureAccept => true
+            .PlanningCargoSealKit => true
+            .PlanningCargoVolatiles => true
+            .PlanningReturnProtected => true
+            .PlanningReturnExtended => true
+            .PlanningCommit => true
+            .MissionAbortObjective => true
+            _ => false
+        }
+        .Launch => match action {
+            .LaunchCheckout => true
+            .MissionAbortObjective => true
+            _ => false
+        }
+        .Transit => {
+            if action is .MissionAbortObjective { return true }
+            if session.substate == 0 && action is .TransitCommitTli { return true }
+            if session.substate == 2 && action is .TransitAdvanceWatch && session.transit_events_resolved == 1 {
+                return session.plan.schedule_days >= 1 && session.resources.energy_wh >= 100
+            }
+            if session.substate == 2 && action is .TransitContinueCoast && session.transit_events_resolved >= 2 {
+                return true
+            }
+            if session.substate == 1 && session.pending_event is .NavigationResidual {
+                match action {
+                    .TransitNavCorrect => return can_pay(session, 0, nav_correct_cost(session, 0), 50)
+                        && session.resources.propellant_g >= nav_correct_cost(session, 0)
+                    .TransitNavGather => return session.resources.hardware_bp >= 150 && session.resources.energy_wh >= 250
+                    .TransitNavFreeReturn => return true
+                    _ => ()
+                }
+            }
+            if session.substate == 1 && session.pending_event is .AirlockSealContamination {
+                match action {
+                    .AirlockClean => return session.resources.reserve_gas_g >= 2_000
+                        && session.resources.hardware_bp >= 900
+                        && session.resources.crew_bp >= 300
+                    .AirlockIsolate => return true
+                    .AirlockReserveGas => return session.resources.reserve_gas_g >= 3_800
+                    .AirlockShorten => return true
+                    _ => ()
+                }
+            }
+            false
+        }
+        .LunarApproach => {
+            if action is .MissionAbortObjective { return true }
+            if session.substate == 0 && action is .ApproachCapture {
+                return can_pay(session, 0, capture_propellant_cost(0), 200)
+            }
+            if session.substate == 1 && action is .ApproachCommitLanding { return true }
+            false
+        }
+        .Descent => {
+            if session.substate == 1 {
+                match action {
+                    .DescentTargetPrimary => return true
+                    .DescentTargetAlternate => return session.resources.propellant_g >= 300
+                    .DescentAbort => return session.resources.propellant_g >= 2_500 && session.resources.energy_wh >= 300
+                    _ => ()
+                }
+            }
+            if session.substate == 2 {
+                if action is .DescentBrakingEfficient || action is .DescentBrakingBalanced || action is .DescentBrakingConservative {
+                    return session.resources.propellant_g >= braking_cost(action, 0)
+                }
+                if action is .DescentAbort {
+                    return session.resources.propellant_g >= 2_500 && session.resources.energy_wh >= 300
+                }
+            }
+            if session.substate == 3 {
+                match action {
+                    .DescentHazardDivert => return session.resources.propellant_g >= hazard_cost(action, 0)
+                    .DescentHazardScan => return session.resources.propellant_g >= 100 && session.resources.energy_wh >= 150
+                    .DescentHazardContinue => return session.resources.propellant_g >= hazard_cost(action, 0)
+                    .DescentAbort => return session.resources.propellant_g >= 2_500 && session.resources.energy_wh >= 300
+                    _ => ()
+                }
+            }
+            if session.substate == 4 {
+                match action {
+                    .DescentApproachCorrect => return session.resources.propellant_g >= approach_cost(action, 0)
+                    .DescentApproachVertical => return session.resources.propellant_g >= approach_cost(action, 0)
+                    .DescentApproachPreserve => return true
+                    .DescentAbort => return session.resources.propellant_g >= 2_500 && session.resources.energy_wh >= 300
+                    _ => ()
+                }
+            }
+            if session.substate == 5 {
+                match action {
+                    .DescentDustInertial => return true
+                    .DescentDustReduce => return session.resources.propellant_g >= dust_cost(action, 0)
+                    .DescentDustShift => return session.resources.propellant_g >= dust_cost(action, 0)
+                    .DescentAbort => return session.resources.propellant_g >= 2_500 && session.resources.energy_wh >= 300
+                    _ => ()
+                }
+            }
+            if session.substate == 6 {
+                match action {
+                    .DescentTouchdown => return true
+                    .DescentFinalCorrection => return !session.descent.final_correction_used
+                        && session.resources.propellant_g >= final_correction_cost(0)
+                    .DescentAbort => return session.resources.propellant_g >= 2_500 && session.resources.energy_wh >= 300
+                    _ => ()
+                }
+            }
+            false
+        }
+        .SurfaceEva => {
+            if action is .MissionAbortObjective { return true }
+            if session.substate == 0 {
+                return action is .EvaBegin && session.landing_completed
+            }
+            if session.substate == 2 {
+                return action is .EvaIngress && session.eva.x == LANDER_X && session.eva.y == LANDER_Y
+            }
+            if session.substate != 1 { return false }
+            match action {
+                .EvaMoveNorth => eva_move_legal(session, action)
+                .EvaMoveEast => eva_move_legal(session, action)
+                .EvaMoveSouth => eva_move_legal(session, action)
+                .EvaMoveWest => eva_move_legal(session, action)
+                .EvaCollectSample => session.eva.x == SAMPLE_X && session.eva.y == SAMPLE_Y
+                    && (session.eva.objectives & 1) == 0
+                    && session.eva.turns < EVA_MAX_TURNS
+                    && eva_work_reserve_ok(session, 250, 60)
+                .EvaDeployRelay => session.eva.x == RELAY_X && session.eva.y == RELAY_Y
+                    && (session.eva.objectives & 2) == 0
+                    && session.eva.turns < EVA_MAX_TURNS
+                    && eva_work_reserve_ok(session, 200, 80)
+                .EvaCollectVolatiles => session.eva.x == VOLATILE_X && session.eva.y == VOLATILE_Y
+                    && session.plan.cargo is .VolatilesInstrument
+                    && (session.eva.objectives & 4) == 0
+                    && session.eva.turns < EVA_MAX_TURNS
+                    && eva_work_reserve_ok(session, 350, 100)
+                .EvaCleanSuit => session.eva.turns < EVA_MAX_TURNS
+                    && eva_work_reserve_ok(session, 50, 20)
+                .EvaReturnLander => session.eva.x == LANDER_X && session.eva.y == LANDER_Y
+                    && (session.eva.objectives & 7) != 0
+                .EvaIngress => session.eva.x == LANDER_X && session.eva.y == LANDER_Y
+                _ => false
+            }
+        }
+        .AirlockEvent => {
+            if action is .MissionAbortObjective { return true }
+            if session.substate != 1 || !(session.pending_event is .AirlockSealContamination) { return false }
+            match action {
+                .AirlockClean => session.resources.reserve_gas_g >= 2_000
+                    && session.resources.hardware_bp >= 900
+                    && session.resources.crew_bp >= 300
+                .AirlockIsolate => true
+                .AirlockReserveGas => session.resources.reserve_gas_g >= 3_800
+                .AirlockShorten => true
+                _ => false
+            }
+        }
+        .Ascent => {
+            if action is .MissionAbortObjective { return true }
+            if session.substate == 0 && action is .ReturnDeparture {
+                return session.landing_completed && return_gate_satisfied(session)
+            }
+            if session.substate == 1 && action is .ReturnRendezvous {
+                return session.resources.propellant_g >= rendezvous_cost(0)
+                    && session.resources.energy_wh >= 150
+            }
+            false
+        }
+        .EarthReturn => {
+            if action is .MissionAbortObjective { return true }
+            if session.substate == 2 && action is .ReturnTei {
+                return session.resources.propellant_g >= tei_cost(0)
+                    && session.resources.energy_wh >= 200
+            }
+            if session.substate == 3 && action is .ReturnEntry {
+                return session.resources.energy_wh >= 100
+            }
+            if session.substate == 4 && action is .ReturnRecover { return true }
+            false
+        }
+        .Debrief => false
+    }
+}
+
+pub fn phase_for_abort(session: Session) -> bool {
+    match session.phase {
+        .Planning => true
+        .Launch => true
+        .Transit => true
+        .LunarApproach => true
+        .SurfaceEva => true
+        .AirlockEvent => true
+        .Ascent => true
+        .EarthReturn => true
+        .Descent => false
+        .Debrief => false
+    }
+}

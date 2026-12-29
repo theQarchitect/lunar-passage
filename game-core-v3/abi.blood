@@ -1,0 +1,132 @@
+namespace game.core_v3
+
+priv fn read_commands(commands: std.ffi.Ptr<u32>, count: u32) -> Vec<Command> needs { std.Unsafe } {
+    let result: Vec<Command> = []
+    for i in 0..count.to_u64() {
+        result.push(Command {
+            expected_revision: i,
+            action_code: commands.read_at(i * 2),
+            parameter: commands.read_at(i * 2 + 1),
+        })
+    }
+    result
+}
+
+priv fn command_pointer(commands: Option<std.ffi.Ptr<u32>>, count: u32) -> Option<std.ffi.Ptr<u32>> {
+    if count == 0 { return .Some(std.ffi.Ptr.null()) }
+    commands
+}
+
+@export("lp_v3_abi_version")
+pub fn lp_v3_abi_version() -> u32 { ABI_VERSION }
+
+@export("lp_v3_rules_version")
+pub fn lp_v3_rules_version() -> u32 { RULES_VERSION }
+
+@export("lp_v3_content_version")
+pub fn lp_v3_content_version() -> u32 { CONTENT_VERSION }
+
+@export("lp_v3_max_commands")
+pub fn lp_v3_max_commands() -> u32 { MAX_COMMANDS }
+
+@export("lp_v3_observe")
+pub fn lp_v3_observe(
+    seed_lo: u32,
+    seed_hi: u32,
+    commands: Option<std.ffi.Ptr<u32>>,
+    commands_count: u32,
+    out: Option<std.ffi.MutPtr<u32>>,
+    out_words: u32,
+) -> u32 {
+    if commands_count > MAX_COMMANDS { return 0 }
+    let .Some(command_ptr) = command_pointer(commands, commands_count) else { return 0 }
+    let .Some(out_ptr) = out else { return 0 }
+    provide { std.Unsafe } {
+        let command_list = read_commands(command_ptr, commands_count)
+        let seed = seed_from_parts(seed_lo, seed_hi)
+        match replay(seed, move command_list) {
+            .Complete(session) => {
+                if out_words < OBSERVE_WORDS { return OBSERVE_WORDS }
+                let words = observation(session, 1, FAILURE_NONE)
+                write_observation(out_ptr, words)
+                OBSERVE_WORDS
+            }
+            .Rejected { session, failure_code, .. } => {
+                if out_words >= OBSERVE_WORDS {
+                    let words = observation(session, 0, failure_code)
+                    write_observation(out_ptr, words)
+                }
+                0
+            }
+        }
+    }
+}
+
+@export("lp_v3_legal_actions")
+pub fn lp_v3_legal_actions(
+    seed_lo: u32,
+    seed_hi: u32,
+    commands: Option<std.ffi.Ptr<u32>>,
+    commands_count: u32,
+    out: Option<std.ffi.MutPtr<u32>>,
+    out_words: u32,
+) -> u32 {
+    if commands_count > MAX_COMMANDS { return 0 }
+    let .Some(command_ptr) = command_pointer(commands, commands_count) else { return 0 }
+    provide { std.Unsafe } {
+        let command_list = read_commands(command_ptr, commands_count)
+        let seed = seed_from_parts(seed_lo, seed_hi)
+        match replay(seed, move command_list) {
+            .Rejected { .. } => 0
+            .Complete(session) => {
+                let words = legal_words(session)
+                let required = words.len().to_u32()
+                if out_words < required { return required }
+                let .Some(out_ptr) = out else { return 0 }
+                write_words(out_ptr, words)
+                required
+            }
+        }
+    }
+}
+
+@export("lp_v3_history")
+pub fn lp_v3_history(
+    seed_lo: u32,
+    seed_hi: u32,
+    commands: Option<std.ffi.Ptr<u32>>,
+    commands_count: u32,
+    out: Option<std.ffi.MutPtr<u32>>,
+    out_words: u32,
+) -> u32 {
+    if commands_count > MAX_COMMANDS { return 0 }
+    let .Some(command_ptr) = command_pointer(commands, commands_count) else { return 0 }
+    provide { std.Unsafe } {
+        let command_list = read_commands(command_ptr, commands_count)
+        let seed = seed_from_parts(seed_lo, seed_hi)
+        match replay(seed, move command_list) {
+            .Rejected { .. } => 0
+            .Complete(session) => {
+                let words = history_words(session)
+                let required = words.len().to_u32()
+                if out_words < required { return required }
+                let .Some(out_ptr) = out else { return 0 }
+                write_words(out_ptr, words)
+                required
+            }
+        }
+    }
+}
+
+namespace game.core_v3.headless
+
+pub fn main() -> u8 {
+    let commands: Vec<game.core_v3.Command> = []
+    commands.push(game.core_v3.Command { expected_revision: 0, action_code: 1, parameter: 0 })
+    commands.push(game.core_v3.Command { expected_revision: 1, action_code: 3, parameter: 0 })
+    commands.push(game.core_v3.Command { expected_revision: 2, action_code: 9, parameter: 0 })
+    match game.core_v3.replay(2026, move commands) {
+        .Complete(session) => if game.core_v3.phase_code(session.phase) == 2 { 0 } else { 1 }
+        .Rejected { .. } => 1
+    }
+}

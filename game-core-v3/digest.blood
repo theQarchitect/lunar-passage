@@ -1,0 +1,95 @@
+namespace game.core_v3
+
+@overflow(wrap)
+priv fn digest_mix(h: u64, value: u64) -> u64 {
+    (h ^ value) * 0x100000001b3
+}
+
+priv fn digest_plan(h: u64, plan: Plan) -> u64 {
+    let result = digest_mix(h, profile_code(plan.profile).to_u64())
+    result = digest_mix(result, pressure_code(plan.pressure).to_u64())
+    result = digest_mix(result, cargo_code(plan.cargo).to_u64())
+    result = digest_mix(result, return_policy_code(plan.return_policy).to_u64())
+    result = digest_mix(result, plan.funding_credits)
+    digest_mix(result, plan.schedule_days)
+}
+
+priv fn digest_resources(h: u64, resources: Resources) -> u64 {
+    let result = digest_mix(h, resources.reserve_gas_g)
+    result = digest_mix(result, resources.propellant_g)
+    result = digest_mix(result, resources.energy_wh)
+    result = digest_mix(result, resources.hardware_bp)
+    result = digest_mix(result, resources.crew_bp)
+    result = digest_mix(result, resources.science_points)
+    result = digest_mix(result, resources.suit_oxygen_g)
+    result = digest_mix(result, resources.suit_energy_wh)
+    digest_mix(result, resources.dust_ppm)
+}
+
+pub fn state_digest(session: Session) -> u64 {
+    let h: u64 = 0xcbf29ce484222325
+    h = digest_mix(h, session.seed)
+    h = digest_mix(h, session.revision)
+    h = digest_mix(h, session.event_rng.state)
+    h = digest_mix(h, session.event_rng.draws)
+    h = digest_mix(h, session.outcome_rng.state)
+    h = digest_mix(h, session.outcome_rng.draws)
+    h = digest_mix(h, phase_code(session.phase).to_u64())
+    h = digest_mix(h, session.substate.to_u64())
+    h = digest_mix(h, event_code(session.pending_event).to_u64())
+    h = digest_plan(h, session.plan)
+    h = digest_mix(h, session.route_waypoint.to_u64())
+    h = digest_resources(h, session.resources)
+    h = digest_mix(h, session.descent.altitude_m)
+    h = digest_mix(h, session.descent.vertical_speed_cm_s)
+    h = digest_mix(h, session.descent.horizontal_speed_cm_s)
+    h = digest_mix(h, session.descent.guidance_bp)
+    h = digest_mix(h, session.descent.target_quality_bp)
+    h = digest_mix(h, session.descent.leg_load_bp)
+    h = digest_mix(h, landing_code(session.descent.landing_quality).to_u64())
+    h = digest_mix(h, if session.descent.target is .Primary { 1 } else { 2 })
+    h = digest_mix(h, if session.descent.hazard_scanned { 1 } else { 0 })
+    h = digest_mix(h, if session.descent.final_correction_used { 1 } else { 0 })
+    h = digest_mix(h, session.eva.x.to_u64())
+    h = digest_mix(h, session.eva.y.to_u64())
+    h = digest_mix(h, session.eva.turns.to_u64())
+    h = digest_mix(h, session.eva.objectives.to_u64())
+    h = digest_mix(h, session.eva.surface_objectives_completed.to_u64())
+    h = digest_mix(h, session.airlock.pressure_kpa.to_u64())
+    h = digest_mix(h, session.ret.step.to_u64())
+    h = digest_mix(h, nav_resolution_code(session.nav_resolution).to_u64())
+    h = digest_mix(h, session.nav_quality_bp)
+    h = digest_mix(h, session.nav_event_severity_bp)
+    h = digest_mix(h, session.transit_events_resolved.to_u64())
+    h = digest_mix(h, event_code(session.transit_first_event).to_u64())
+    h = digest_mix(h, if session.free_return_protected { 1 } else { 0 })
+    h = digest_mix(h, if session.relay_deployed { 1 } else { 0 })
+    h = digest_mix(h, if session.airlock_isolated { 1 } else { 0 })
+    h = digest_mix(h, if session.seal_defect_remaining { 1 } else { 0 })
+    h = digest_mix(h, if session.landing_completed { 1 } else { 0 })
+    h = digest_mix(h, if session.descent_aborted { 1 } else { 0 })
+    h = digest_mix(h, if session.volatile_loaded { 1 } else { 0 })
+    h = digest_mix(h, if session.surface_objectives_open { 1 } else { 0 })
+    h = digest_mix(h, if session.return_gate_passed { 1 } else { 0 })
+    h = digest_mix(h, session.latest.event_code.to_u64())
+    h = digest_mix(h, session.latest.outcome_code.to_u64())
+    h = digest_mix(h, session.latest.event_draw_ppm)
+    h = digest_mix(h, session.latest.outcome_draw_ppm)
+    h = digest_mix(h, ending_code(session.ending).to_u64())
+    h = digest_mix(h, cause_code(session.debrief.cause).to_u64())
+    h = digest_mix(h, session.debrief.safety.to_u64())
+    h = digest_mix(h, session.debrief.science.to_u64())
+    h = digest_mix(h, session.debrief.cost.to_u64())
+    h = digest_mix(h, session.debrief.schedule.to_u64())
+    h = digest_mix(h, session.debrief.hardware.to_u64())
+    h = digest_mix(h, session.debrief.risk.to_u64())
+    h
+}
+
+pub fn digest_low(value: u64) -> u32 {
+    (value & 0xffff_ffff).to_u32()
+}
+
+pub fn digest_high(value: u64) -> u32 {
+    (value >> 32).to_u32()
+}

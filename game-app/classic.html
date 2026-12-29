@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#07080a">
+    <meta name="description" content="Lunar Passage — a deterministic noir lunar mission game powered by Blood WebAssembly and Phaser 3.">
+    <title>Lunar Passage · Blood Protocol v3</title>
+  </head>
+  <body>
+    <a class="skip-link" href="#scene-actions">Skip to mission actions</a>
+    <div id="app">
+      <header id="mission-header">
+        <div class="identity">
+          <strong>LUNAR PASSAGE</strong>
+          <span>QomputeAI FlightCore</span>
+        </div>
+        <div class="phase-block">
+          <span class="label">Phase</span>
+          <strong id="phase-value">Title</strong>
+        </div>
+        <div class="phase-block">
+          <span class="label">Authority</span>
+          <strong id="revision-value">Revision 0</strong>
+        </div>
+        <button type="button" id="pause-button" class="compact-button" aria-pressed="false">Pause</button>
+        <button type="button" id="global-abort" class="compact-button danger-button" hidden>Abort objective</button>
+        <details id="settings-panel">
+          <summary>Settings</summary>
+          <div class="settings-popover">
+            <label><input id="setting-reduced" type="checkbox"> Reduced motion</label>
+            <label><input id="setting-no-timer" type="checkbox"> No-timer targeting</label>
+            <label><input id="setting-muted" type="checkbox"> Mute all audio</label>
+            <label><input id="setting-sfx" type="checkbox"> Sound effects</label>
+            <label><input id="setting-ambient" type="checkbox"> Ambient drone</label>
+            <p>Audio starts after your first input. Every operational cue is captioned.</p>
+          </div>
+        </details>
+      </header>
+      <dl id="margins" aria-label="Five active mission margins">
+        <div id="margin-reserve"><dt>Reserve gas</dt><dd>Pending commit</dd></div>
+        <div id="margin-propellant"><dt>Propellant</dt><dd>Pending commit</dd></div>
+        <div id="margin-energy"><dt>Electrical energy</dt><dd>Pending commit</dd></div>
+        <div id="margin-hardware"><dt>Hardware</dt><dd>Pending commit</dd></div>
+        <div id="margin-crew"><dt>Crew</dt><dd>Pending commit</dd></div>
+      </dl>
+      <main id="game-shell">
+        <div id="phaser-container" aria-hidden="true"></div>
+        <section id="scene-panel" aria-labelledby="scene-title">
+          <p id="scene-kicker" class="eyebrow">LUNAR PASSAGE · BLOOD PROTOCOL V3</p>
+          <h1 id="scene-title" tabindex="-1">Lunar Passage</h1>
+          <p id="objective-value" class="objective">Preserve the crew and the return corridor.</p>
+          <div id="scene-content"></div>
+          <p id="action-feedback" class="action-feedback" role="status" aria-live="polite">No Blood action has been submitted.</p>
+          <div id="scene-actions" class="scene-actions" aria-label="Mission actions" tabindex="-1"></div>
+          <p id="input-help" class="input-help"></p>
+        </section>
+      </main>
+      <footer id="mission-footer">
+        <span id="save-status">Local autosave standing by</span>
+        <span id="sound-caption">Audio is standing by. It starts after your first input.</span>
+        <span>Blood authority · offline · no external assets</span>
+      </footer>
+    </div>
+    <div id="announcer" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+    <div id="alert-announcer" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>
+    <dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-body">
+      <h2 id="confirm-title">Confirm action</h2>
+      <p id="confirm-body"></p>
+      <div class="dialog-actions">
+        <button type="button" id="confirm-cancel" class="mission-button">Cancel</button>
+        <button type="button" id="confirm-accept" class="mission-button danger">Confirm</button>
+      </div>
+    </dialog>
+    <noscript><p class="noscript">Lunar Passage requires JavaScript to run the local Blood WebAssembly mission.</p></noscript>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

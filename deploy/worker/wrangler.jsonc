@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "lunar-passage-local-placeholder",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOMS", "class_name": "Room" }
+    ]
+  },
+  "migrations": [
+    { "tag": "room-sqlite-v1", "new_sqlite_classes": ["Room"] }
+  ],
+  "r2_buckets": [
+    { "binding": "REPLAYS", "bucket_name": "lunar-passage-replays-placeholder" }
+  ],
+  "observability": { "enabled": false }
+}

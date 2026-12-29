@@ -1,0 +1,291 @@
+namespace game.core
+
+priv fn replay_packed(seed: u64, packed_actions: u64, count: u32) -> Option<Session> {
+    if count > 8 { return .None }
+    let commands: Vec<Command> = []
+    for i in 0..count.to_u64() {
+        let code = ((packed_actions >> (i * 8)) & 0xff).to_u32()
+        let .Some(action) = action_from_code(code) else { return .None }
+        commands.push(Command { expected_revision: i, action })
+    }
+    match replay(seed, move commands) {
+        .Complete(session) => .Some(session)
+        .Rejected { .. } => .None
+    }
+}
+
+priv fn phase_number(value: Phase) -> u32 {
+    match value { .Planning => 1, .Transit => 2, .Ended => 3 }
+}
+
+priv fn event_number(value: PendingEvent) -> u32 {
+    match value { .None => 0, .CabinSealTrend => 1, .NavigationResidual => 2 }
+}
+
+priv fn profile_number(value: MissionProfile) -> u32 {
+    match value { .MarginFirst => 1, .ScienceForward => 2 }
+}
+
+priv fn evidence_number(value: PressurePlan) -> u32 {
+    match value { .RepeatCycleTest => 1, .AcceptOperatingLimit => 2 }
+}
+
+priv fn cargo_number(value: CargoPlan) -> u32 {
+    match value { .SealKit => 1, .VolatilesInstrument => 2 }
+}
+
+priv fn ending_number(value: Ending) -> u32 {
+    match value { .CompleteSuccess => 1, .QualifiedSuccess => 2, .SafePartial => 3 }
+}
+
+priv fn cause_number(value: DebriefCause) -> u32 {
+    match value {
+        .None => 0
+        .FullObjectivesPreserved => 1
+        .MarginsReduced => 2
+        .AirlockIsolated => 3
+        .SafeAbort => 4
+    }
+}
+
+priv fn latest_record(session: Session) -> Option<ActionRecord> {
+    if session.history.is_empty() { return .None }
+    .Some(session.history[session.history.len() - 1])
+}
+
+/// ABI v2 keeps the stateless eight-byte action log from ABI v1 and adds
+/// scalar, read-only projections for the complete vertical-slice UI. The host
+/// cannot write Blood state or derive outcomes from these projections.
+@export("lp_abi_version")
+pub fn lp_abi_version() -> u32 { ABI_VERSION }
+
+@export("lp_rules_version")
+pub fn lp_rules_version() -> u32 { RULES_VERSION }
+
+@export("lp_replay_digest")
+pub fn lp_replay_digest(seed: u64, packed_actions: u64, count: u32) -> u64 {
+    match replay_packed(seed, packed_actions, count) {
+        .Some(session) => state_digest(session)
+        .None => 0
+    }
+}
+
+@export("lp_replay_revision")
+pub fn lp_replay_revision(seed: u64, packed_actions: u64, count: u32) -> u64 {
+    match replay_packed(seed, packed_actions, count) {
+        .Some(session) => session.revision
+        .None => std.u64.MAX
+    }
+}
+
+@export("lp_replay_phase")
+pub fn lp_replay_phase(seed: u64, packed_actions: u64, count: u32) -> u32 {
+    match replay_packed(seed, packed_actions, count) {
+        .Some(session) => phase_number(phase(session))
+        .None => 0
+    }
+}
+
+@export("lp_replay_event")
+pub fn lp_replay_event(seed: u64, packed_actions: u64, count: u32) -> u32 {
+    match replay_packed(seed, packed_actions, count) {
+        .Some(session) => event_number(pending_event(session))
+        .None => 0
+    }
+}
+
+@export("lp_legal_actions")
+pub fn lp_legal_actions(seed: u64, packed_actions: u64, count: u32) -> u32 {
+    match replay_packed(seed, packed_actions, count) {
+        .Some(session) => legal_mask(session)
+        .None => 0
+    }
+}
+
+@export("lp_selected_profile")
+pub fn lp_selected_profile(seed: u64, packed_actions: u64, count: u32) -> u32 {
+    match replay_packed(seed, packed_actions, count) {
+        .Some(session) => profile_number(projected_plan(session).profile)
+        .None => 0
+    }
+}
+
+@export("lp_selected_evidence")
+pub fn lp_selected_evidence(seed: u64, packed_actions: u64, count: u32) -> u32 {
+    match replay_packed(seed, packed_actions, count) {
+        .Some(session) => evidence_number(projected_plan(session).pressure)
+        .None => 0
+    }
+}
+
+@export("lp_selected_cargo")
+pub fn lp_selected_cargo(seed: u64, packed_actions: u64, count: u32) -> u32 {
+    match replay_packed(seed, packed_actions, count) {
+        .Some(session) => cargo_number(projected_plan(session).cargo)
+        .None => 0
+    }
+}
+
+@export("lp_watch")
+pub fn lp_watch(seed: u64, packed_actions: u64, count: u32) -> u64 {
+    match replay_packed(seed, packed_actions, count) {
+        .Some(session) => projected_watch(session)
+        .None => std.u64.MAX
+    }
+}
+
+@export("lp_reserve_gas_g")
+pub fn lp_reserve_gas_g(seed: u64, packed_actions: u64, count: u32) -> u64 {
+    match replay_packed(seed, packed_actions, count) {
+        .Some(session) => projected_resources(session).reserve_gas_g
+        .None => std.u64.MAX
+    }
+}
+
+@export("lp_propellant_g")
+pub fn lp_propellant_g(seed: u64, packed_actions: u64, count: u32) -> u64 {
+    match replay_packed(seed, packed_actions, count) {
+        .Some(session) => projected_resources(session).propellant_g
+        .None => std.u64.MAX
+    }
+}
+
+@export("lp_hardware_bp")
+pub fn lp_hardware_bp(seed: u64, packed_actions: u64, count: u32) -> u64 {
+    match replay_packed(seed, packed_actions, count) {
+        .Some(session) => projected_resources(session).hardware_bp
+        .None => std.u64.MAX
+    }
+}
+
+@export("lp_science_milli")
+pub fn lp_science_milli(seed: u64, packed_actions: u64, count: u32) -> u64 {
+    match replay_packed(seed, packed_actions, count) {
+        .Some(session) => projected_resources(session).science_milli
+        .None => std.u64.MAX
+    }
+}
+
+@export("lp_objective_state")
+pub fn lp_objective_state(seed: u64, packed_actions: u64, count: u32) -> u32 {
+    match replay_packed(seed, packed_actions, count) {
+        .Some(session) => if projected_objective_open(session) { 1 } else { 2 }
+        .None => 0
+    }
+}
+
+@export("lp_ending_class")
+pub fn lp_ending_class(seed: u64, packed_actions: u64, count: u32) -> u32 {
+    match replay_packed(seed, packed_actions, count) {
+        .Some(session) => match projected_ending(session) {
+            .Some(ending) => ending_number(ending)
+            .None => 0
+        }
+        .None => 0
+    }
+}
+
+@export("lp_latest_event")
+pub fn lp_latest_event(seed: u64, packed_actions: u64, count: u32) -> u32 {
+    match replay_packed(seed, packed_actions, count) {
+        .Some(session) => match latest_record(session) {
+            .Some(record) => event_number(record.event)
+            .None => 0
+        }
+        .None => 0
+    }
+}
+
+@export("lp_latest_outcome")
+pub fn lp_latest_outcome(seed: u64, packed_actions: u64, count: u32) -> u32 {
+    match replay_packed(seed, packed_actions, count) {
+        .Some(session) => match latest_record(session) {
+            .Some(record) => record.outcome_code
+            .None => 0
+        }
+        .None => 0
+    }
+}
+
+@export("lp_latest_event_draw_ppm")
+pub fn lp_latest_event_draw_ppm(seed: u64, packed_actions: u64, count: u32) -> u64 {
+    match replay_packed(seed, packed_actions, count) {
+        .Some(session) => match latest_record(session) {
+            .Some(record) => record.event_draw_ppm
+            .None => 0
+        }
+        .None => std.u64.MAX
+    }
+}
+
+@export("lp_latest_outcome_draw_ppm")
+pub fn lp_latest_outcome_draw_ppm(seed: u64, packed_actions: u64, count: u32) -> u64 {
+    match replay_packed(seed, packed_actions, count) {
+        .Some(session) => match latest_record(session) {
+            .Some(record) => record.outcome_draw_ppm
+            .None => 0
+        }
+        .None => std.u64.MAX
+    }
+}
+
+@export("lp_debrief_cause")
+pub fn lp_debrief_cause(seed: u64, packed_actions: u64, count: u32) -> u32 {
+    match replay_packed(seed, packed_actions, count) {
+        .Some(session) => cause_number(projected_debrief_cause(session))
+        .None => 0
+    }
+}
+
+@export("lp_debrief_first_event")
+pub fn lp_debrief_first_event(seed: u64, packed_actions: u64, count: u32) -> u32 {
+    match replay_packed(seed, packed_actions, count) {
+        .Some(session) => match session.mission {
+            .Ended(debrief) => event_number(debrief.first_event)
+            _ => 0
+        }
+        .None => 0
+    }
+}
+
+@export("lp_debrief_first_outcome")
+pub fn lp_debrief_first_outcome(seed: u64, packed_actions: u64, count: u32) -> u32 {
+    match replay_packed(seed, packed_actions, count) {
+        .Some(session) => match session.mission {
+            .Ended(debrief) => debrief.first_outcome_code
+            _ => 0
+        }
+        .None => 0
+    }
+}
+
+@export("lp_debrief_second_event")
+pub fn lp_debrief_second_event(seed: u64, packed_actions: u64, count: u32) -> u32 {
+    match replay_packed(seed, packed_actions, count) {
+        .Some(session) => match session.mission {
+            .Ended(debrief) => event_number(debrief.second_event)
+            _ => 0
+        }
+        .None => 0
+    }
+}
+
+@export("lp_debrief_second_outcome")
+pub fn lp_debrief_second_outcome(seed: u64, packed_actions: u64, count: u32) -> u32 {
+    match replay_packed(seed, packed_actions, count) {
+        .Some(session) => match session.mission {
+            .Ended(debrief) => debrief.second_outcome_code
+            _ => 0
+        }
+        .None => 0
+    }
+}
+
+namespace game.core.headless
+
+pub fn main() -> u8 {
+    // Select all three plan dimensions, commit, and expose the first event.
+    let packed: u64 = 1 | (4 << 8) | (6 << 16) | (7 << 24) | (8 << 32)
+    let digest = game.core.lp_replay_digest(2026, packed, 5)
+    if digest == 0 { 1 } else { 0 }
+}

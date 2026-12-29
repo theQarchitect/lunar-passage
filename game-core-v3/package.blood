@@ -1,0 +1,8 @@
+Package {
+    name: "game.core_v3"
+    src: "."
+    entry: "game.core_v3.headless.main"
+    caps: []
+    test_caps: []
+    ffi: Ffi { symbols: ["lp_v3_*"] }
+}

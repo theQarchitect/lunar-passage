@@ -1,0 +1,23 @@
+namespace game.core
+
+/// Park-Miller stream with a specified modulus and multiplier.
+/// Arithmetic stays below u64::MAX, so behavior is identical on every target.
+@derive(Copy, Eq, Show)
+pub struct Rng {
+    pub state: u64
+    pub draws: u64
+}
+
+pub fn Rng.from_seed(seed: u64, stream: u64) -> Rng {
+    let modulus: u64 = 2_147_483_647
+    let mixed = ((seed % (modulus - 1)) + (stream % (modulus - 1))) % (modulus - 1)
+    Rng { state: mixed + 1, draws: 0 }
+}
+
+pub fn Rng.draw_ppm(mut rng: Rng) -> (Rng, u64) {
+    let modulus: u64 = 2_147_483_647
+    rng.state = (rng.state * 48_271) % modulus
+    rng.draws += 1
+    let draw = rng.state % 1_000_000
+    (rng, draw)
+}

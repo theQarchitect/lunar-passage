@@ -1,0 +1,337 @@
+namespace game.core_v3
+
+pub fn sub_floor(value: u64, amount: u64) -> u64 {
+    if amount > value { 0 } else { value - amount }
+}
+
+pub fn add_cap(value: u64, amount: u64, capacity: u64) -> u64 {
+    if value >= capacity || amount >= capacity - value { capacity } else { value + amount }
+}
+
+pub fn clamp_u64(value: u64, low: u64, high: u64) -> u64 {
+    if value < low { low } else if value > high { high } else { value }
+}
+
+pub fn word_u32(value: u64) -> u32 {
+    if value > 4_000_000_000u64 { 4_000_000_000u32 } else { value.to_u32() }
+}
+
+pub fn default_plan() -> Plan {
+    Plan {
+        profile: .MarginFirst,
+        pressure: .RepeatCycleTest,
+        cargo: .SealKit,
+        return_policy: .Protected,
+        funding_credits: 90_000,
+        schedule_days: 14,
+    }
+}
+
+pub fn new_session(seed: u64) -> Session {
+    Session {
+        seed,
+        event_rng: Rng.from_seed(seed, EVENT_STREAM),
+        outcome_rng: Rng.from_seed(seed, OUTCOME_STREAM),
+        revision: 0,
+        phase: .Planning,
+        substate: 0,
+        pending_event: .None,
+        plan: default_plan(),
+        route_waypoint: 0,
+        resources: Resources {
+            reserve_gas_g: 0,
+            propellant_g: 0,
+            energy_wh: 0,
+            hardware_bp: 0,
+            crew_bp: 0,
+            science_points: 0,
+            suit_oxygen_g: 0,
+            suit_energy_wh: 0,
+            dust_ppm: 0,
+        },
+        descent: DescentState {
+            altitude_m: 0,
+            vertical_speed_cm_s: 0,
+            horizontal_speed_cm_s: 0,
+            guidance_bp: 0,
+            target_quality_bp: 0,
+            leg_load_bp: 0,
+            landing_quality: .Unknown,
+            target: .Primary,
+            hazard_scanned: false,
+            final_correction_used: false,
+        },
+        eva: EvaState {
+            x: 1,
+            y: 5,
+            turns: 0,
+            objectives: 0,
+            current_objective: 0,
+            surface_objectives_completed: 0,
+        },
+        airlock: AirlockState { pressure_kpa: 101 },
+        ret: ReturnState { step: 0 },
+        nav_resolution: .None,
+        nav_quality_bp: 5_000,
+        nav_event_severity_bp: 0,
+        transit_events_resolved: 0,
+        transit_first_event: .None,
+        free_return_protected: false,
+        relay_deployed: false,
+        airlock_isolated: false,
+        seal_defect_remaining: true,
+        landing_completed: false,
+        descent_aborted: false,
+        volatile_loaded: false,
+        surface_objectives_open: true,
+        return_gate_passed: false,
+        latest: LatestRecord {
+            event_code: 0,
+            outcome_code: 0,
+            event_draw_ppm: 0,
+            outcome_draw_ppm: 0,
+        },
+        ending: .NotEnded,
+        debrief: Debrief {
+            cause: .None,
+            safety: 0,
+            science: 0,
+            cost: 0,
+            schedule: 0,
+            hardware: 0,
+            risk: 0,
+        },
+        history: [],
+    }
+}
+
+pub fn phase_code(value: Phase) -> u32 {
+    match value {
+        .Planning => 1
+        .Launch => 2
+        .Transit => 3
+        .LunarApproach => 4
+        .Descent => 5
+        .SurfaceEva => 6
+        .AirlockEvent => 7
+        .Ascent => 8
+        .EarthReturn => 9
+        .Debrief => 10
+    }
+}
+
+pub fn event_code(value: PendingEvent) -> u32 {
+    match value {
+        .None => 0
+        .NavigationResidual => 1
+        .AirlockSealContamination => 2
+    }
+}
+
+pub fn profile_code(value: MissionProfile) -> u32 {
+    match value { .MarginFirst => 1, .ScienceForward => 2 }
+}
+
+pub fn pressure_code(value: PressurePlan) -> u32 {
+    match value { .RepeatCycleTest => 1, .AcceptOperatingLimit => 2 }
+}
+
+pub fn cargo_code(value: CargoPlan) -> u32 {
+    match value { .SealKit => 1, .VolatilesInstrument => 2 }
+}
+
+pub fn return_policy_code(value: ReturnPolicy) -> u32 {
+    match value { .Protected => 1, .Extended => 2 }
+}
+
+pub fn landing_code(value: LandingQuality) -> u32 {
+    match value { .Unknown => 0, .Precision => 1, .Safe => 2, .Hard => 3 }
+}
+
+pub fn nav_resolution_code(value: NavResolution) -> u32 {
+    match value {
+        .None => 0
+        .CorrectNow => 1
+        .GatherObservation => 2
+        .ProtectFreeReturn => 3
+    }
+}
+
+pub fn ending_code(value: Ending) -> u32 {
+    match value {
+        .NotEnded => 0
+        .CompleteSuccess => 1
+        .QualifiedSuccess => 2
+        .SafePartial => 3
+        .MissionFailure => 4
+    }
+}
+
+pub fn cause_code(value: DebriefCause) -> u32 {
+    match value {
+        .None => 0
+        .FullObjectivesPreserved => 1
+        .MarginsReduced => 2
+        .AirlockIsolated => 3
+        .SafeAbort => 4
+        .VehicleLoss => 5
+        .CrewLoss => 6
+        .ReturnGateMissed => 7
+        .ObjectiveDeferred => 8
+    }
+}
+
+pub fn action_from_code(code: u32) -> Option<Action> {
+    match code {
+        1 => .Some(.PlanningProfileMargin)
+        2 => .Some(.PlanningProfileScience)
+        3 => .Some(.PlanningPressureRepeat)
+        4 => .Some(.PlanningPressureAccept)
+        5 => .Some(.PlanningCargoSealKit)
+        6 => .Some(.PlanningCargoVolatiles)
+        7 => .Some(.PlanningReturnProtected)
+        8 => .Some(.PlanningReturnExtended)
+        9 => .Some(.PlanningCommit)
+        10 => .Some(.LaunchCheckout)
+        11 => .Some(.TransitCommitTli)
+        12 => .Some(.TransitAdvanceWatch)
+        13 => .Some(.TransitNavCorrect)
+        14 => .Some(.TransitNavGather)
+        15 => .Some(.TransitNavFreeReturn)
+        16 => .Some(.TransitContinueCoast)
+        17 => .Some(.ApproachCapture)
+        18 => .Some(.ApproachCommitLanding)
+        19 => .Some(.DescentTargetPrimary)
+        20 => .Some(.DescentTargetAlternate)
+        21 => .Some(.DescentBrakingEfficient)
+        22 => .Some(.DescentBrakingBalanced)
+        23 => .Some(.DescentBrakingConservative)
+        24 => .Some(.DescentHazardDivert)
+        25 => .Some(.DescentHazardScan)
+        26 => .Some(.DescentHazardContinue)
+        27 => .Some(.DescentApproachCorrect)
+        28 => .Some(.DescentApproachVertical)
+        29 => .Some(.DescentApproachPreserve)
+        30 => .Some(.DescentDustInertial)
+        31 => .Some(.DescentDustReduce)
+        32 => .Some(.DescentDustShift)
+        33 => .Some(.DescentTouchdown)
+        34 => .Some(.DescentFinalCorrection)
+        35 => .Some(.DescentAbort)
+        36 => .Some(.EvaBegin)
+        37 => .Some(.EvaMoveNorth)
+        38 => .Some(.EvaMoveEast)
+        39 => .Some(.EvaMoveSouth)
+        40 => .Some(.EvaMoveWest)
+        41 => .Some(.EvaCollectSample)
+        42 => .Some(.EvaDeployRelay)
+        43 => .Some(.EvaCollectVolatiles)
+        44 => .Some(.EvaCleanSuit)
+        45 => .Some(.EvaReturnLander)
+        46 => .Some(.EvaIngress)
+        47 => .Some(.AirlockClean)
+        48 => .Some(.AirlockIsolate)
+        49 => .Some(.AirlockReserveGas)
+        50 => .Some(.AirlockShorten)
+        51 => .Some(.ReturnDeparture)
+        52 => .Some(.ReturnRendezvous)
+        53 => .Some(.ReturnTei)
+        54 => .Some(.ReturnEntry)
+        55 => .Some(.ReturnRecover)
+        56 => .Some(.MissionAbortObjective)
+        _ => .None
+    }
+}
+
+pub fn action_code(action: Action) -> u32 {
+    match action {
+        .PlanningProfileMargin => 1
+        .PlanningProfileScience => 2
+        .PlanningPressureRepeat => 3
+        .PlanningPressureAccept => 4
+        .PlanningCargoSealKit => 5
+        .PlanningCargoVolatiles => 6
+        .PlanningReturnProtected => 7
+        .PlanningReturnExtended => 8
+        .PlanningCommit => 9
+        .LaunchCheckout => 10
+        .TransitCommitTli => 11
+        .TransitAdvanceWatch => 12
+        .TransitNavCorrect => 13
+        .TransitNavGather => 14
+        .TransitNavFreeReturn => 15
+        .TransitContinueCoast => 16
+        .ApproachCapture => 17
+        .ApproachCommitLanding => 18
+        .DescentTargetPrimary => 19
+        .DescentTargetAlternate => 20
+        .DescentBrakingEfficient => 21
+        .DescentBrakingBalanced => 22
+        .DescentBrakingConservative => 23
+        .DescentHazardDivert => 24
+        .DescentHazardScan => 25
+        .DescentHazardContinue => 26
+        .DescentApproachCorrect => 27
+        .DescentApproachVertical => 28
+        .DescentApproachPreserve => 29
+        .DescentDustInertial => 30
+        .DescentDustReduce => 31
+        .DescentDustShift => 32
+        .DescentTouchdown => 33
+        .DescentFinalCorrection => 34
+        .DescentAbort => 35
+        .EvaBegin => 36
+        .EvaMoveNorth => 37
+        .EvaMoveEast => 38
+        .EvaMoveSouth => 39
+        .EvaMoveWest => 40
+        .EvaCollectSample => 41
+        .EvaDeployRelay => 42
+        .EvaCollectVolatiles => 43
+        .EvaCleanSuit => 44
+        .EvaReturnLander => 45
+        .EvaIngress => 46
+        .AirlockClean => 47
+        .AirlockIsolate => 48
+        .AirlockReserveGas => 49
+        .AirlockShorten => 50
+        .ReturnDeparture => 51
+        .ReturnRendezvous => 52
+        .ReturnTei => 53
+        .ReturnEntry => 54
+        .ReturnRecover => 55
+        .MissionAbortObjective => 56
+    }
+}
+
+pub fn action_allows_quality(action: Action) -> bool {
+    match action {
+        .TransitNavCorrect => true
+        .TransitNavGather => true
+        .ApproachCapture => true
+        .DescentBrakingEfficient => true
+        .DescentBrakingBalanced => true
+        .DescentBrakingConservative => true
+        .DescentHazardDivert => true
+        .DescentHazardContinue => true
+        .DescentApproachCorrect => true
+        .DescentApproachVertical => true
+        .DescentDustInertial => true
+        .DescentDustReduce => true
+        .DescentDustShift => true
+        .DescentTouchdown => true
+        .DescentFinalCorrection => true
+        .EvaCollectSample => true
+        .EvaDeployRelay => true
+        .EvaCollectVolatiles => true
+        .AirlockClean => true
+        .ReturnRendezvous => true
+        .ReturnTei => true
+        .ReturnEntry => true
+        _ => false
+    }
+}
+
+pub fn action_parameter_valid(action: Action, parameter: u32) -> bool {
+    if action_allows_quality(action) { parameter <= MAX_PARAMETER } else { parameter == 0 }
+}

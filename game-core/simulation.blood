@@ -1,0 +1,491 @@
+namespace game.core
+
+priv const MAX_RESERVE_GAS_G: u64 = 12_000
+priv const MAX_PROPELLANT_G: u64 = 18_000
+priv const MAX_HARDWARE_BP: u64 = 10_000
+priv const MAX_SCIENCE_MILLI: u64 = 10_000
+
+priv fn default_plan() -> PlanningState {
+    PlanningState {
+        profile: .MarginFirst,
+        pressure: .AcceptOperatingLimit,
+        cargo: .SealKit,
+        calendar_days: 12,
+        funding_milli: 100_000,
+    }
+}
+
+pub fn new_session(seed: u64) -> Session {
+    Session {
+        seed,
+        event_rng: Rng.from_seed(seed, 0x4556_454e),
+        outcome_rng: Rng.from_seed(seed, 0x4f55_5443),
+        mission: Mission.Planning(default_plan()),
+        revision: 0,
+        history: [],
+    }
+}
+
+pub fn phase(session: Session) -> Phase {
+    match session.mission {
+        .Planning(_) => .Planning
+        .Transit(_) => .Transit
+        .Ended(_) => .Ended
+    }
+}
+
+pub fn pending_event(session: Session) -> PendingEvent {
+    match session.mission {
+        .Transit(transit) => transit.pending
+        _ => .None
+    }
+}
+
+priv fn sub_floor(value: u64, amount: u64) -> u64 {
+    if amount > value { 0 } else { value - amount }
+}
+
+priv fn add_cap(value: u64, amount: u64, capacity: u64) -> u64 {
+    if value >= capacity || amount >= capacity - value { capacity } else { value + amount }
+}
+
+priv fn seal_event_threshold(plan: PlanningState) -> u64 {
+    match (plan.pressure, plan.cargo) {
+        (.RepeatCycleTest, .SealKit) => 150_000
+        (.RepeatCycleTest, .VolatilesInstrument) => 300_000
+        (.AcceptOperatingLimit, .SealKit) => 650_000
+        (.AcceptOperatingLimit, .VolatilesInstrument) => 900_000
+    }
+}
+
+priv fn seal_success_threshold(plan: PlanningState) -> u64 {
+    match (plan.pressure, plan.cargo) {
+        (.RepeatCycleTest, .SealKit) => 950_000
+        (.RepeatCycleTest, .VolatilesInstrument) => 700_000
+        (.AcceptOperatingLimit, .SealKit) => 750_000
+        (.AcceptOperatingLimit, .VolatilesInstrument) => 450_000
+    }
+}
+
+priv fn other_event(event: PendingEvent) -> PendingEvent {
+    match event {
+        .CabinSealTrend => .NavigationResidual
+        .NavigationResidual => .CabinSealTrend
+        .None => .CabinSealTrend
+    }
+}
+
+priv fn legal_action(session: Session, action: Action) -> bool {
+    match (session.mission, action) {
+        (.Planning(_), .SetProfile(_)) => true
+        (.Planning(_), .SetPressurePlan(_)) => true
+        (.Planning(_), .SetCargoPlan(_)) => true
+        (.Planning(_), .CommitPlan) => true
+        (.Transit(t), .AdvanceWatch) => t.pending is .None && t.watch < 2
+        (.Transit(t), .ResolveSeal(.CleanAndInspect)) => t.pending is .CabinSealTrend
+        (.Transit(t), .ResolveSeal(.IsolateAirlock)) => t.pending is .CabinSealTrend
+        (.Transit(t), .ResolveSeal(.UseReserveGas)) => t.pending is .CabinSealTrend && t.resources.reserve_gas_g >= 3_800
+        (.Transit(t), .ResolveNavigation(_)) => t.pending is .NavigationResidual
+        (.Transit(_), .AbortObjective) => true
+        _ => false
+    }
+}
+
+priv fn illegal_error(session: Session, action: Action) -> ApplyError {
+    match (session.mission, action) {
+        (.Transit(t), .ResolveSeal(.UseReserveGas)) if t.pending is .CabinSealTrend && t.resources.reserve_gas_g < 3_800 => .IllegalChoice
+        _ => .IllegalForPhase
+    }
+}
+
+priv fn transit_from_plan(plan: PlanningState) -> TransitState {
+    let gas = if plan.profile is .MarginFirst { MAX_RESERVE_GAS_G } else { 10_000 }
+    let propellant = if plan.profile is .MarginFirst { MAX_PROPELLANT_G } else { 15_500 }
+    let science = if plan.cargo is .VolatilesInstrument { 4_000 } else { 1_000 }
+    TransitState {
+        plan,
+        watch: 0,
+        pending: .None,
+        first_event: .None,
+        first_outcome_code: 0,
+        surface_objective_open: true,
+        resources: Resources {
+            reserve_gas_g: gas,
+            propellant_g: propellant,
+            hardware_bp: MAX_HARDWARE_BP,
+            science_milli: science,
+        },
+    }
+}
+
+priv fn apply_seal_choice(move transit: TransitState, choice: SealChoice, move rng: Rng) -> (TransitState, Rng, u64, u32) {
+    let outcome_draw: u64 = 0
+    let outcome_code: u32 = 0
+    match choice {
+        .CleanAndInspect => {
+            let pair = rng.draw_ppm()
+            rng = pair.0
+            outcome_draw = pair.1
+            if outcome_draw < seal_success_threshold(transit.plan) {
+                transit.resources.reserve_gas_g = sub_floor(transit.resources.reserve_gas_g, 500)
+                outcome_code = 1
+            } else {
+                transit.resources.reserve_gas_g = sub_floor(transit.resources.reserve_gas_g, 2_500)
+                transit.resources.hardware_bp = sub_floor(transit.resources.hardware_bp, 900)
+                outcome_code = 2
+            }
+        }
+        .IsolateAirlock => {
+            transit.surface_objective_open = false
+            outcome_code = 3
+        }
+        .UseReserveGas => {
+            transit.resources.reserve_gas_g = sub_floor(transit.resources.reserve_gas_g, 3_800)
+            outcome_code = 4
+        }
+    }
+    transit.pending = .None
+    (transit, rng, outcome_draw, outcome_code)
+}
+
+priv fn apply_navigation_choice(move transit: TransitState, choice: NavigationChoice) -> (TransitState, u32) {
+    let outcome_code: u32 = 0
+    match choice {
+        .CorrectNow => {
+            transit.resources.propellant_g = sub_floor(transit.resources.propellant_g, 1_200)
+            outcome_code = 10
+        }
+        .GatherObservation => {
+            transit.resources.hardware_bp = sub_floor(transit.resources.hardware_bp, 150)
+            transit.resources.science_milli = add_cap(transit.resources.science_milli, 250, MAX_SCIENCE_MILLI)
+            outcome_code = 11
+        }
+        .ProtectFreeReturn => {
+            transit.resources.science_milli = sub_floor(transit.resources.science_milli, 500)
+            outcome_code = 12
+        }
+    }
+    transit.pending = .None
+    (transit, outcome_code)
+}
+
+priv fn completed_debrief(transit: TransitState, second_event: PendingEvent, second_outcome_code: u32) -> Debrief {
+    let ending = Ending.QualifiedSuccess
+    let cause = DebriefCause.MarginsReduced
+    if !transit.surface_objective_open {
+        ending = .SafePartial
+        cause = .AirlockIsolated
+    } else if transit.resources.reserve_gas_g >= 7_000
+        && transit.resources.propellant_g >= 14_000
+        && transit.resources.hardware_bp >= 9_500 {
+        ending = .CompleteSuccess
+        cause = .FullObjectivesPreserved
+    }
+    Debrief {
+        ending,
+        cause,
+        plan: transit.plan,
+        watch: transit.watch,
+        resources: transit.resources,
+        surface_objective_open: transit.surface_objective_open,
+        first_event: transit.first_event,
+        first_outcome_code: transit.first_outcome_code,
+        second_event,
+        second_outcome_code,
+    }
+}
+
+priv fn aborted_debrief(transit: TransitState) -> Debrief {
+    let second_event = if transit.watch >= 2 { transit.pending } else { PendingEvent.None }
+    Debrief {
+        ending: .SafePartial,
+        cause: .SafeAbort,
+        plan: transit.plan,
+        watch: transit.watch,
+        resources: transit.resources,
+        surface_objective_open: false,
+        first_event: transit.first_event,
+        first_outcome_code: transit.first_outcome_code,
+        second_event,
+        second_outcome_code: 30,
+    }
+}
+
+priv fn after_resolution(move transit: TransitState, event: PendingEvent, outcome_code: u32) -> Mission {
+    if transit.watch == 1 {
+        transit.first_event = event
+        transit.first_outcome_code = outcome_code
+        return .Transit(transit)
+    }
+    .Ended(completed_debrief(transit, event, outcome_code))
+}
+
+priv fn enact(move session: Session, action: Action) -> (Session, PendingEvent, u64, u64, u32) {
+    let record_event = PendingEvent.None
+    let event_draw: u64 = 0
+    let outcome_draw: u64 = 0
+    let outcome_code: u32 = 0
+    match move (session.mission.clone(), action) {
+        (.Planning(plan), .SetProfile(profile)) => {
+            plan.profile = profile
+            session.mission = .Planning(plan)
+        }
+        (.Planning(plan), .SetPressurePlan(pressure)) => {
+            plan.pressure = pressure
+            if pressure is .RepeatCycleTest {
+                plan.calendar_days = 14
+                plan.funding_milli = 88_000
+            } else {
+                plan.calendar_days = 12
+                plan.funding_milli = 100_000
+            }
+            session.mission = .Planning(plan)
+        }
+        (.Planning(plan), .SetCargoPlan(cargo)) => {
+            plan.cargo = cargo
+            session.mission = .Planning(plan)
+        }
+        (.Planning(plan), .CommitPlan) => session.mission = .Transit(transit_from_plan(plan))
+        (.Transit(transit), .AdvanceWatch) => {
+            let pair = session.event_rng.draw_ppm()
+            session.event_rng = pair.0
+            event_draw = pair.1
+            transit.watch += 1
+            transit.pending = if transit.watch == 1 {
+                if event_draw < seal_event_threshold(transit.plan) { .CabinSealTrend } else { .NavigationResidual }
+            } else {
+                other_event(transit.first_event)
+            }
+            if transit.watch == 1 { transit.first_event = transit.pending }
+            record_event = transit.pending
+            outcome_code = if transit.pending is .CabinSealTrend { 20 } else { 21 }
+            session.mission = .Transit(transit)
+        }
+        (.Transit(transit), .ResolveSeal(choice)) => {
+            record_event = .CabinSealTrend
+            let resolved = apply_seal_choice(transit, choice, session.outcome_rng)
+            session.outcome_rng = resolved.1
+            outcome_draw = resolved.2
+            outcome_code = resolved.3
+            session.mission = after_resolution(resolved.0, record_event, outcome_code)
+        }
+        (.Transit(transit), .ResolveNavigation(choice)) => {
+            record_event = .NavigationResidual
+            let resolved = apply_navigation_choice(transit, choice)
+            outcome_code = resolved.1
+            session.mission = after_resolution(resolved.0, record_event, outcome_code)
+        }
+        (.Transit(transit), .AbortObjective) => {
+            record_event = transit.pending
+            session.mission = .Ended(aborted_debrief(transit))
+            outcome_code = 30
+        }
+        _ => ()
+    }
+    (session, record_event, event_draw, outcome_draw, outcome_code)
+}
+
+priv fn projected_plan(session: Session) -> PlanningState {
+    match session.mission {
+        .Planning(plan) => plan
+        .Transit(transit) => transit.plan
+        .Ended(debrief) => debrief.plan
+    }
+}
+
+priv fn projected_resources(session: Session) -> Resources {
+    match session.mission {
+        .Planning(_) => Resources { reserve_gas_g: 0, propellant_g: 0, hardware_bp: 0, science_milli: 0 }
+        .Transit(transit) => transit.resources
+        .Ended(debrief) => debrief.resources
+    }
+}
+
+priv fn projected_watch(session: Session) -> u64 {
+    match session.mission {
+        .Planning(_) => 0
+        .Transit(transit) => transit.watch
+        .Ended(debrief) => debrief.watch
+    }
+}
+
+priv fn projected_objective_open(session: Session) -> bool {
+    match session.mission {
+        .Planning(_) => true
+        .Transit(transit) => transit.surface_objective_open
+        .Ended(debrief) => debrief.surface_objective_open
+    }
+}
+
+priv fn projected_ending(session: Session) -> Option<Ending> {
+    match session.mission {
+        .Ended(debrief) => .Some(debrief.ending)
+        _ => .None
+    }
+}
+
+priv fn projected_debrief_cause(session: Session) -> DebriefCause {
+    match session.mission {
+        .Ended(debrief) => debrief.cause
+        _ => .None
+    }
+}
+
+priv fn phase_code(value: Phase) -> u64 {
+    match value { .Planning => 1, .Transit => 2, .Ended => 3 }
+}
+
+priv fn event_code(value: PendingEvent) -> u64 {
+    match value { .None => 0, .CabinSealTrend => 1, .NavigationResidual => 2 }
+}
+
+priv fn profile_code(value: MissionProfile) -> u64 {
+    match value { .MarginFirst => 1, .ScienceForward => 2 }
+}
+
+priv fn pressure_code(value: PressurePlan) -> u64 {
+    match value { .RepeatCycleTest => 1, .AcceptOperatingLimit => 2 }
+}
+
+priv fn cargo_code(value: CargoPlan) -> u64 {
+    match value { .SealKit => 1, .VolatilesInstrument => 2 }
+}
+
+priv fn ending_code(value: Ending) -> u64 {
+    match value { .CompleteSuccess => 1, .QualifiedSuccess => 2, .SafePartial => 3 }
+}
+
+priv fn cause_code(value: DebriefCause) -> u64 {
+    match value {
+        .None => 0
+        .FullObjectivesPreserved => 1
+        .MarginsReduced => 2
+        .AirlockIsolated => 3
+        .SafeAbort => 4
+    }
+}
+
+@overflow(wrap)
+priv fn digest_mix(h: u64, value: u64) -> u64 {
+    (h ^ value) * 0x100000001b3
+}
+
+priv fn digest_plan(h: u64, plan: PlanningState) -> u64 {
+    let result = digest_mix(h, profile_code(plan.profile))
+    result = digest_mix(result, pressure_code(plan.pressure))
+    result = digest_mix(result, cargo_code(plan.cargo))
+    result = digest_mix(result, plan.calendar_days)
+    digest_mix(result, plan.funding_milli)
+}
+
+priv fn digest_resources(h: u64, resources: Resources) -> u64 {
+    let result = digest_mix(h, resources.reserve_gas_g)
+    result = digest_mix(result, resources.propellant_g)
+    result = digest_mix(result, resources.hardware_bp)
+    digest_mix(result, resources.science_milli)
+}
+
+pub fn state_digest(session: Session) -> u64 {
+    let h: u64 = 0xcbf29ce484222325
+    h = digest_mix(h, session.seed)
+    h = digest_mix(h, session.revision)
+    h = digest_mix(h, session.event_rng.state)
+    h = digest_mix(h, session.event_rng.draws)
+    h = digest_mix(h, session.outcome_rng.state)
+    h = digest_mix(h, session.outcome_rng.draws)
+    h = digest_mix(h, phase_code(phase(session)))
+    h = digest_mix(h, event_code(pending_event(session)))
+    match session.mission {
+        .Planning(plan) => h = digest_plan(h, plan)
+        .Transit(transit) => {
+            h = digest_plan(h, transit.plan)
+            h = digest_mix(h, transit.watch)
+            h = digest_mix(h, event_code(transit.first_event))
+            h = digest_mix(h, transit.first_outcome_code.to_u64())
+            h = digest_mix(h, if transit.surface_objective_open { 1 } else { 0 })
+            h = digest_resources(h, transit.resources)
+        }
+        .Ended(debrief) => {
+            h = digest_mix(h, ending_code(debrief.ending))
+            h = digest_mix(h, cause_code(debrief.cause))
+            h = digest_plan(h, debrief.plan)
+            h = digest_mix(h, debrief.watch)
+            h = digest_mix(h, if debrief.surface_objective_open { 1 } else { 0 })
+            h = digest_resources(h, debrief.resources)
+            h = digest_mix(h, event_code(debrief.first_event))
+            h = digest_mix(h, debrief.first_outcome_code.to_u64())
+            h = digest_mix(h, event_code(debrief.second_event))
+            h = digest_mix(h, debrief.second_outcome_code.to_u64())
+        }
+    }
+    h
+}
+
+pub fn apply(move session: Session, command: Command) -> ApplyResult {
+    if command.expected_revision != session.revision {
+        return .Rejected {
+            session,
+            error: .StaleRevision { expected: command.expected_revision, actual: session.revision },
+        }
+    }
+    if !legal_action(session, command.action) {
+        let error = illegal_error(session, command.action)
+        return .Rejected { session, error }
+    }
+    let before = phase(session)
+    let enacted = enact(move session, command.action)
+    session = enacted.0
+    session.revision += 1
+    let digest = state_digest(session)
+    session.history.push(ActionRecord {
+        sequence: session.revision,
+        phase: before,
+        command,
+        event: enacted.1,
+        event_draw_ppm: enacted.2,
+        outcome_draw_ppm: enacted.3,
+        outcome_code: enacted.4,
+        state_digest_after: digest,
+    })
+    .Accepted(session)
+}
+
+pub fn legal_projection(session: Session) -> LegalProjection {
+    let actions: Vec<ActionKind> = []
+    match session.mission {
+        .Planning(_) => {
+            actions.push(.SetMarginProfile)
+            actions.push(.SetScienceProfile)
+            actions.push(.RepeatPressureTest)
+            actions.push(.AcceptPressureLimit)
+            actions.push(.CarrySealKit)
+            actions.push(.CarryVolatilesInstrument)
+            actions.push(.CommitPlan)
+        }
+        .Transit(transit) => match transit.pending {
+            .None => {
+                if transit.watch < 2 { actions.push(.AdvanceWatch) }
+                actions.push(.AbortObjective)
+            }
+            .CabinSealTrend => {
+                actions.push(.CleanSeal)
+                actions.push(.IsolateAirlock)
+                if transit.resources.reserve_gas_g >= 3_800 { actions.push(.SpendReserveGas) }
+                actions.push(.AbortObjective)
+            }
+            .NavigationResidual => {
+                actions.push(.CorrectNavigation)
+                actions.push(.GatherObservation)
+                actions.push(.ProtectFreeReturn)
+                actions.push(.AbortObjective)
+            }
+        }
+        .Ended(_) => ()
+    }
+    LegalProjection {
+        revision: session.revision,
+        phase: phase(session),
+        event: pending_event(session),
+        actions,
+    }
+}

@@ -1,0 +1,28 @@
+namespace game.core_v3
+
+/// Park-Miller stream with a specified modulus and multiplier. The named
+/// stream argument keeps event and outcome draws independent while remaining
+/// identical on VM, native, and wasm32.
+@derive(Copy, Eq, Show)
+pub struct Rng {
+    pub state: u64
+    pub draws: u64
+}
+
+pub fn Rng.from_seed(seed: u64, stream: u64) -> Rng {
+    let modulus: u64 = 2_147_483_647
+    let mixed = ((seed % (modulus - 1)) + (stream % (modulus - 1))) % (modulus - 1)
+    Rng { state: mixed + 1, draws: 0 }
+}
+
+pub fn Rng.draw_ppm(mut rng: Rng) -> (Rng, u64) {
+    let modulus: u64 = 2_147_483_647
+    rng.state = (rng.state * 48_271) % modulus
+    rng.draws += 1
+    let draw = rng.state % 1_000_000
+    (rng, draw)
+}
+
+pub fn seed_from_parts(seed_lo: u32, seed_hi: u32) -> u64 {
+    (seed_hi.to_u64() << 32) | seed_lo.to_u64()
+}

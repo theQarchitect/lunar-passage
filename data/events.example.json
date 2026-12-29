@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "events": [
+    {
+      "id": "surface.airlock_seal_contamination",
+      "severity": "severe",
+      "phases": ["surface"],
+      "requires": [
+        {"fact": "eva.completed_count", "op": ">=", "value": 1},
+        {"fact": "airlock.available", "op": "==", "value": true}
+      ],
+      "forbids": [
+        {"fact": "airlock.isolated", "op": "==", "value": true}
+      ],
+      "base_weight_ppm": 120000,
+      "modifiers": [
+        {"risk": "seal_untested", "multiply_ppm": 1700000},
+        {"risk": "high_dust_ingress", "multiply_ppm": 2200000},
+        {"mitigation": "seal_kit", "multiply_ppm": 650000}
+      ],
+      "cooldown_group": "airlock",
+      "exclusive_tags": ["active_pressure_emergency"],
+      "copy": {
+        "title": "event.surface.airlock_seal.title",
+        "summary": "event.surface.airlock_seal.summary",
+        "alt": "event.surface.airlock_seal.alt"
+      },
+      "asset": "tableau.airlock_seal",
+      "choices": [
+        {
+          "id": "clean",
+          "requirements": ["crew.eva_available", "supply.cleaning_wipes"],
+          "forecast": [
+            {"resource": "mission_time", "min": 1800, "max": 3600, "unit": "s"},
+            {"resource": "leak_rate", "trend": "decrease"}
+          ],
+          "outcomes": [
+            {
+              "weight_ppm": 780000,
+              "effects": [
+                {"kind": "advance_time", "amount": 2520, "unit": "s"},
+                {"kind": "set_component_state", "target": "airlock.outer_seal", "state": "nominal"}
+              ],
+              "cause_labels": ["dust_ingress", "seal_cleaned"]
+            },
+            {
+              "weight_ppm": 220000,
+              "effects": [
+                {"kind": "advance_time", "amount": 3300, "unit": "s"},
+                {"kind": "set_component_state", "target": "airlock.outer_seal", "state": "degraded"}
+              ],
+              "cause_labels": ["dust_ingress", "seal_damage_found"]
+            }
+          ]
+        },
+        {
+          "id": "isolate",
+          "requirements": [],
+          "forecast": [
+            {"objective": "future_eva", "state": "unavailable"},
+            {"resource": "cabin_gas", "trend": "preserved"}
+          ],
+          "outcomes": [
+            {
+              "weight_ppm": 1000000,
+              "effects": [
+                {"kind": "set_component_state", "target": "airlock", "state": "isolated"},
+                {"kind": "change_objective", "target": "eva_2", "state": "deferred"}
+              ],
+              "cause_labels": ["dust_ingress", "airlock_isolated"]
+            }
+          ]
+        }
+      ],
+      "codex": ["dust.seals", "life_support.leakage"],
+      "fairness": {
+        "standard_requires_survivable_choice": true,
+        "mitigations": ["seal_kit", "reserve_gas", "end_surface_ops"]
+      }
+    }
+  ]
+}

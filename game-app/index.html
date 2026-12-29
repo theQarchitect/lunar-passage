@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+    <meta name="theme-color" content="#07080a">
+    <meta name="description" content="Lunar Passage Arcade: a full-screen real-time lunar mission game powered by Blood Protocol v3.">
+    <title>Lunar Passage · Arcade</title>
+  </head>
+  <body class="arcade-body">
+    <div id="arcade-root"></div>
+    <div id="arcade-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+    <div id="arcade-alert" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>
+    <nav class="arcade-chrome" aria-label="Game controls">
+      <button type="button" id="arcade-home" title="Title screen">Home</button>
+      <button type="button" id="arcade-pause" title="Pause (Esc / P)">Pause</button>
+      <button type="button" id="arcade-mute" title="Mute (M)">Mute</button>
+    </nav>
+    <details id="arcade-actions" class="arcade-actions">
+      <summary>Accessible actions</summary>
+      <div class="arcade-actions-panel">
+        <p>Every Blood action available here is also a button. Blood decides legality and outcomes.</p>
+        <div id="arcade-action-list" class="arcade-action-list"></div>
+      </div>
+    </details>
+    <div id="arcade-pause-overlay" class="arcade-pause-overlay" role="dialog" aria-modal="true" aria-label="Paused" hidden>
+      <div class="arcade-pause-card">
+        <h2>Paused</h2>
+        <p>▲ ▼ / ◄ ► move · ENTER select · Esc resumes</p>
+        <div class="arcade-pause-menu" role="group" aria-label="Pause menu">
+          <button type="button" id="arcade-resume">Resume</button>
+          <button type="button" id="arcade-restart">Restart mission</button>
+          <button type="button" id="arcade-pause-mute">Mute</button>
+          <button type="button" id="arcade-title">Title screen</button>
+        </div>
+      </div>
+    </div>
+    <noscript><p class="noscript">Lunar Passage requires JavaScript and the local Blood WebAssembly module.</p></noscript>
+    <script type="module" src="./src/arcade/main.js"></script>
+  </body>
+</html>

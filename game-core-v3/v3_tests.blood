@@ -1,0 +1,819 @@
+namespace game.core_v3
+
+priv fn must(move session: Session, code: u32, parameter: u32) -> Session {
+    let command = Command { expected_revision: session.revision, action_code: code, parameter }
+    match apply(move session, command) {
+        .Accepted(next) => next
+        .Rejected { session: unchanged, .. } => { assert false; unchanged }
+    }
+}
+
+priv fn reject_code(move session: Session, code: u32, parameter: u32) -> (Session, ApplyError) {
+    let command = Command { expected_revision: session.revision, action_code: code, parameter }
+    match apply(move session, command) {
+        .Accepted(_) => { assert false; (session, .IllegalState) }
+        .Rejected { session: unchanged, error } => (unchanged, error)
+    }
+}
+
+priv fn replay_pairs(seed: u64, pairs: Vec<(u32, u32)>) -> ReplayResult {
+    let commands: Vec<Command> = []
+    for i in 0..pairs.len() {
+        let pair = pairs[i]
+        commands.push(Command { expected_revision: i, action_code: pair.0, parameter: pair.1 })
+    }
+    replay(seed, move commands)
+}
+
+priv fn complete_pairs(seed: u64, pairs: Vec<(u32, u32)>) -> Session {
+    match replay_pairs(seed, pairs) {
+        .Complete(session) => session
+        .Rejected { .. } => { assert false; new_session(seed) }
+    }
+}
+
+priv fn plan_pairs(pressure: u32, cargo: u32) -> Vec<(u32, u32)> {
+    let pairs: Vec<(u32, u32)> = []
+    pairs.push((1, 0))
+    pairs.push((pressure, 0))
+    pairs.push((cargo, 0))
+    pairs.push((7, 0))
+    pairs.push((9, 0))
+    pairs.push((10, 0))
+    pairs
+}
+
+priv fn resolve_transit_event(move session: Session) -> Session {
+    match session.pending_event {
+        .NavigationResidual => must(move session, 13, 100)
+        .AirlockSealContamination => must(move session, 50, 0)
+        .None => { assert false; session }
+    }
+}
+
+priv fn transit_to_coast(move session: Session) -> Session {
+    session = must(move session, 11, 0)
+    session = resolve_transit_event(move session)
+    session = must(move session, 12, 0)
+    session = resolve_transit_event(move session)
+    session = must(move session, 16, 0)
+    session
+}
+
+priv fn to_descent(move session: Session) -> Session {
+    session = transit_to_coast(move session)
+    session = must(move session, 17, 100)
+    session = must(move session, 18, 0)
+    session
+}
+
+priv fn landed(seed: u64, cargo: u32) -> Session {
+    let session = new_session(seed)
+    session = must(move session, 1, 0)
+    session = must(move session, 3, 0)
+    session = must(move session, cargo, 0)
+    session = must(move session, 7, 0)
+    session = must(move session, 9, 0)
+    session = must(move session, 10, 0)
+    session = to_descent(move session)
+    session = must(move session, 19, 0)
+    session = must(move session, 23, 100)
+    session = must(move session, 25, 0)
+    session = must(move session, 28, 100)
+    session = must(move session, 31, 100)
+    session = must(move session, 34, 100)
+    session = must(move session, 33, 100)
+    assert session.phase is .SurfaceEva
+    session
+}
+
+priv fn eva_begin(move session: Session) -> Session {
+    must(move session, 36, 0)
+}
+
+priv fn eva_to_sample(move session: Session) -> Session {
+    session = must(move session, 38, 0)
+    session = must(move session, 38, 0)
+    session = must(move session, 37, 0)
+    session = must(move session, 37, 0)
+    session
+}
+
+priv fn eva_sample_return(move session: Session) -> Session {
+    session = eva_begin(move session)
+    session = eva_to_sample(move session)
+    session = must(move session, 41, 100)
+    session = must(move session, 39, 0)
+    session = must(move session, 39, 0)
+    session = must(move session, 40, 0)
+    session = must(move session, 40, 0)
+    session = must(move session, 45, 0)
+    session = must(move session, 46, 0)
+    session
+}
+
+priv fn resolve_post_eva_airlock(move session: Session) -> Session {
+    if session.phase is .AirlockEvent {
+        session = must(move session, 50, 0)
+    }
+    session
+}
+
+priv fn finish_return(move session: Session) -> Session {
+    session = resolve_post_eva_airlock(move session)
+    session = must(move session, 51, 0)
+    session = must(move session, 52, 100)
+    session = must(move session, 53, 100)
+    session = must(move session, 54, 100)
+    session = must(move session, 55, 0)
+    session
+}
+
+priv fn safe_mission(seed: u64) -> Session {
+    let session = landed(seed, 5)
+    session = eva_sample_return(move session)
+    finish_return(move session)
+}
+
+priv fn full_objectives_mission(seed: u64) -> Session {
+    let session = landed(seed, 6)
+    session = eva_begin(move session)
+    session = eva_to_sample(move session)
+    session = must(move session, 41, 100)
+    // Sample Ridge -> Relay Shelf along the southern passage.
+    session = must(move session, 39, 0)
+    session = must(move session, 39, 0)
+    session = must(move session, 38, 0)
+    session = must(move session, 38, 0)
+    session = must(move session, 38, 0)
+    session = must(move session, 38, 0)
+    session = must(move session, 37, 0)
+    session = must(move session, 37, 0)
+    session = must(move session, 40, 0)
+    session = must(move session, 37, 0)
+    session = must(move session, 42, 100)
+    // Relay Shelf -> Volatile Outcrop.
+    session = must(move session, 39, 0)
+    session = must(move session, 38, 0)
+    session = must(move session, 39, 0)
+    session = must(move session, 39, 0)
+    session = must(move session, 43, 100)
+    // Volatile Outcrop -> lander.
+    session = must(move session, 40, 0)
+    session = must(move session, 40, 0)
+    session = must(move session, 40, 0)
+    session = must(move session, 40, 0)
+    session = must(move session, 40, 0)
+    session = must(move session, 40, 0)
+    session = must(move session, 45, 0)
+    session = must(move session, 46, 0)
+    finish_return(move session)
+}
+
+test "named random streams have stable vectors" {
+    let events = Rng.from_seed(42, EVENT_STREAM)
+    let outcomes = Rng.from_seed(42, OUTCOME_STREAM)
+    let event_draw = events.draw_ppm()
+    let outcome_draw = outcomes.draw_ppm()
+    assert event_draw.1 == 641_979
+    assert outcome_draw.1 == 53_199
+    assert event_draw.0.draws == 1
+    assert outcome_draw.0.draws == 1
+    assert seed_from_parts(0x89ab_cdef, 0x0123_4567) == 0x0123_4567_89ab_cdef
+}
+
+test "all 56 stable action codes decode and validate their parameter class" {
+    for code in 1u32..=56 {
+        let .Some(action) = action_from_code(code) else { assert false; return }
+        assert action_code(action) == code
+        assert action_parameter_valid(action, 0)
+        if action_allows_quality(action) {
+            assert action_parameter_valid(action, 100)
+            assert !action_parameter_valid(action, 101)
+        } else {
+            assert !action_parameter_valid(action, 1)
+        }
+    }
+    assert action_from_code(0) is .None
+    assert action_from_code(57) is .None
+    assert action_from_code(127) is .None
+    assert action_from_code(128) is .None
+}
+
+test "planning choices change resources and launch reaches transit" {
+    let session = new_session(7)
+    let session = must(move session, 1, 0)
+    let session = must(move session, 3, 0)
+    let session = must(move session, 6, 0)
+    let session = must(move session, 8, 0)
+    let session = must(move session, 9, 0)
+    assert session.phase is .Launch
+    assert session.plan.profile is .MarginFirst
+    assert session.plan.pressure is .RepeatCycleTest
+    assert session.plan.cargo is .VolatilesInstrument
+    assert session.plan.return_policy is .Extended
+    assert session.resources.reserve_gas_g == 12_000
+    assert session.resources.propellant_g == 18_000
+    assert session.resources.science_points == 250
+    assert session.plan.funding_credits == 90_000
+    assert session.plan.schedule_days == 14
+    let session = must(move session, 10, 0)
+    assert session.phase is .Transit
+    assert session.substate == 0
+    let science = new_session(7)
+    let science = must(move science, 2, 0)
+    let science = must(move science, 4, 0)
+    let science = must(move science, 9, 0)
+    assert science.resources.reserve_gas_g == 10_000
+    assert science.resources.propellant_g == 15_500
+    assert science.resources.energy_wh == 7_800
+    assert science.plan.funding_credits == 100_000
+    assert science.plan.schedule_days == 12
+}
+
+test "transit supports both navigation and seal event orders" {
+    let nav_first = new_session(42)
+    let nav_first = must(move nav_first, 3, 0)
+    let nav_first = must(move nav_first, 5, 0)
+    let nav_first = must(move nav_first, 9, 0)
+    let nav_first = must(move nav_first, 10, 0)
+    let nav_first = must(move nav_first, 11, 0)
+    assert nav_first.pending_event is .NavigationResidual
+    assert nav_first.latest.event_code == 1
+    let nav_first = must(move nav_first, 13, 100)
+    let nav_first = must(move nav_first, 12, 0)
+    assert nav_first.pending_event is .AirlockSealContamination
+    assert nav_first.transit_first_event is .NavigationResidual
+    assert nav_first.latest.event_code == 2
+    let nav_first = must(move nav_first, 50, 0)
+    assert nav_first.transit_events_resolved == 2
+    assert nav_first.substate == 2
+
+    let seal_first = new_session(42)
+    let seal_first = must(move seal_first, 4, 0)
+    let seal_first = must(move seal_first, 6, 0)
+    let seal_first = must(move seal_first, 9, 0)
+    let seal_first = must(move seal_first, 10, 0)
+    let seal_first = must(move seal_first, 11, 0)
+    assert seal_first.pending_event is .AirlockSealContamination
+    assert seal_first.latest.event_code == 2
+    let seal_first = must(move seal_first, 49, 0)
+    let seal_first = must(move seal_first, 12, 0)
+    assert seal_first.pending_event is .NavigationResidual
+    assert seal_first.transit_first_event is .AirlockSealContamination
+    assert seal_first.latest.event_code == 1
+    let seal_first = must(move seal_first, 15, 0)
+    assert seal_first.transit_events_resolved == 2
+    assert seal_first.free_return_protected
+    let nav_first = must(move nav_first, 16, 0)
+    let seal_first = must(move seal_first, 16, 0)
+    assert nav_first.phase is .LunarApproach
+    assert seal_first.phase is .LunarApproach
+}
+
+test "descent has six beats and landing reaches surface" {
+    let session = new_session(5)
+    let session = must(move session, 9, 0)
+    let session = must(move session, 10, 0)
+    let session = to_descent(move session)
+    assert session.phase is .Descent
+    assert session.substate == 1
+    let session = must(move session, 20, 0)
+    assert session.substate == 2
+    assert session.descent.target is .Alternate
+    let session = must(move session, 23, 100)
+    assert session.substate == 3
+    let session = must(move session, 25, 0)
+    assert session.substate == 4
+    let session = must(move session, 28, 100)
+    assert session.substate == 5
+    let session = must(move session, 31, 100)
+    assert session.substate == 6
+    let session = must(move session, 34, 100)
+    assert session.substate == 6
+    assert session.descent.final_correction_used
+    let session = must(move session, 33, 100)
+    assert session.phase is .SurfaceEva
+    assert session.landing_completed
+    assert !(session.descent.landing_quality is .Unknown)
+    assert session.eva.objectives & 64 != 0
+    assert session.descent.altitude_m == 0
+}
+
+test "descent abort returns to orbit and skips the surface" {
+    let session = new_session(9)
+    let session = must(move session, 9, 0)
+    let session = must(move session, 10, 0)
+    let session = to_descent(move session)
+    let session = must(move session, 35, 0)
+    assert session.phase is .Ascent
+    assert session.substate == 1
+    assert session.ret.step == 1
+    assert session.descent_aborted
+    assert !session.landing_completed
+    let session = must(move session, 52, 100)
+    let session = must(move session, 53, 100)
+    let session = must(move session, 54, 100)
+    let session = must(move session, 55, 0)
+    assert session.phase is .Debrief
+    assert session.ending is .SafePartial
+    assert session.debrief.cause is .SafeAbort
+}
+
+test "extreme warned touchdown state loses the vehicle" {
+    let session = new_session(3)
+    let session = must(move session, 9, 0)
+    let session = must(move session, 10, 0)
+    let session = to_descent(move session)
+    let session = must(move session, 19, 0)
+    let session = must(move session, 21, 0)
+    let session = must(move session, 26, 0)
+    let session = must(move session, 29, 0)
+    let session = must(move session, 30, 0)
+    assert session.descent.vertical_speed_cm_s > 1_200
+    let session = must(move session, 33, 0)
+    assert session.phase is .Debrief
+    assert session.ending is .MissionFailure
+    assert session.debrief.cause is .VehicleLoss
+}
+
+test "every EVA objective, return, ingress, and airlock bit is authoritative" {
+    let session = full_objectives_mission(42)
+    assert session.phase is .Debrief
+    assert session.eva.objectives & 1 != 0
+    assert session.eva.objectives & 2 != 0
+    assert session.eva.objectives & 4 != 0
+    assert session.eva.objectives & 8 != 0
+    assert session.eva.objectives & 16 != 0
+    assert session.eva.objectives & 32 != 0
+    assert session.eva.objectives & 64 != 0
+    assert session.eva.surface_objectives_completed == 3
+    assert session.relay_deployed
+    assert session.volatile_loaded
+    assert session.resources.science_points >= 1_000
+}
+
+test "seal kit cannot collect volatiles" {
+    let session = landed(11, 5)
+    let session = eva_begin(move session)
+    // Walk to the volatile outcrop; the instrument is not aboard.
+    let session = must(move session, 38, 0)
+    let session = must(move session, 38, 0)
+    let session = must(move session, 38, 0)
+    let session = must(move session, 38, 0)
+    let session = must(move session, 38, 0)
+    let session = must(move session, 38, 0)
+    let before = session.clone()
+    let (unchanged, error) = reject_code(move session, 43, 100)
+    assert error is .IllegalForPhase
+    assert unchanged == before
+}
+
+test "blocked and outside moves reject without mutation or RNG" {
+    let session = landed(13, 5)
+    let session = eva_begin(move session)
+    let session = must(move session, 38, 0)
+    let session = must(move session, 38, 0)
+    let session = must(move session, 37, 0)
+    let session = must(move session, 37, 0)
+    assert session.eva.x == 3 && session.eva.y == 3
+    let before = session.clone()
+    let (unchanged, error) = reject_code(move session, 38, 0)
+    assert error is .IllegalForPhase
+    assert unchanged == before
+    assert unchanged.revision == before.revision
+    assert unchanged.event_rng == before.event_rng
+    assert unchanged.outcome_rng == before.outcome_rng
+    assert state_digest(unchanged) == state_digest(before)
+
+    let session = landed(13, 5)
+    let session = eva_begin(move session)
+    let session = must(move session, 40, 0)
+    assert session.eva.x == 0
+    let before = session.clone()
+    let (unchanged, error) = reject_code(move session, 40, 0)
+    assert error is .IllegalForPhase
+    assert unchanged == before
+}
+
+test "no-return protection rejects a move that strands the suit" {
+    let session = landed(17, 5)
+    let session = eva_begin(move session)
+    session.resources.suit_oxygen_g = 500
+    session.resources.suit_energy_wh = 500
+    let before = session.clone()
+    let (unchanged, error) = reject_code(move session, 38, 0)
+    assert error is .IllegalForPhase
+    assert unchanged == before
+    assert unchanged.eva.x == 1 && unchanged.eva.y == 5
+}
+
+test "suit cleaning and objective work consume turns and resources" {
+    let session = landed(19, 5)
+    let session = eva_begin(move session)
+    let start_oxygen = session.resources.suit_oxygen_g
+    let start_energy = session.resources.suit_energy_wh
+    let session = must(move session, 44, 0)
+    assert session.eva.turns == 1
+    assert session.resources.suit_oxygen_g == start_oxygen - 50
+    assert session.resources.suit_energy_wh == start_energy - 20
+    let session = eva_to_sample(move session)
+    let science_before = session.resources.science_points
+    let session = must(move session, 41, 100)
+    assert session.eva.turns == 6
+    assert session.eva.objectives & 1 != 0
+    assert session.eva.surface_objectives_completed == 1
+    assert session.resources.science_points == science_before + 500
+    assert session.resources.suit_oxygen_g == start_oxygen - 50 - 780 - 250
+}
+
+test "airlock responses resolve causal consequences" {
+    let base = landed(23, 6)
+    base.phase = .AirlockEvent
+    base.substate = 1
+    base.pending_event = .AirlockSealContamination
+    base.airlock.pressure_kpa = 60
+    base.resources.reserve_gas_g = 9_000
+    base.resources.hardware_bp = 8_000
+    base.resources.crew_bp = 8_000
+    base.eva.objectives = 64 | 1 | 32
+
+    let cleaned = base.clone()
+    let before_draws = cleaned.outcome_rng.draws
+    let cleaned = must(move cleaned, 47, 100)
+    assert cleaned.phase is .Ascent
+    assert cleaned.eva.objectives & 16 != 0
+    assert cleaned.outcome_rng.draws == before_draws + 1
+    assert cleaned.latest.outcome_code == 50 || cleaned.latest.outcome_code == 51
+    assert cleaned.resources.reserve_gas_g < 9_000
+
+    let isolated = base.clone()
+    let isolated = must(move isolated, 48, 0)
+    assert isolated.phase is .Ascent
+    assert isolated.airlock_isolated
+    assert !isolated.surface_objectives_open
+    assert isolated.latest.outcome_code == 52
+    assert isolated.resources.hardware_bp == 7_800
+
+    let reserve = base.clone()
+    let reserve = must(move reserve, 49, 0)
+    assert reserve.phase is .Ascent
+    assert reserve.resources.reserve_gas_g == 5_200
+    assert reserve.latest.outcome_code == 53
+    assert !reserve.seal_defect_remaining
+
+    let shortened = base.clone()
+    let shortened = must(move shortened, 50, 0)
+    assert shortened.phase is .Ascent
+    assert shortened.plan.schedule_days == base.plan.schedule_days - 2
+    assert shortened.latest.outcome_code == 54
+
+    let poor = base.clone()
+    poor.resources.reserve_gas_g = 100
+    let before = poor.clone()
+    let (unchanged, error) = reject_code(move poor, 49, 0)
+    assert error is .IllegalForPhase
+    assert unchanged == before
+}
+
+test "return gate depends on policy and prior cargo" {
+    let base = new_session(31)
+    base.phase = .Ascent
+    base.substate = 0
+    base.landing_completed = true
+    base.ret.step = 0
+    base.resources.reserve_gas_g = 3_500
+    base.resources.propellant_g = 4_600
+    base.resources.energy_wh = 1_600
+    base.resources.crew_bp = 4_000
+    base.resources.hardware_bp = 3_000
+    base.plan.return_policy = .Protected
+    let before = base.clone()
+    let (unchanged, error) = reject_code(move base, 51, 0)
+    assert error is .IllegalForPhase
+    assert unchanged == before
+
+    let base = unchanged
+    base.plan.return_policy = .Extended
+    let base = must(move base, 51, 0)
+    assert base.return_gate_passed
+    assert base.phase is .Ascent
+    assert base.substate == 1
+
+    let volatile = base.clone()
+    volatile.volatile_loaded = true
+    volatile.plan.return_policy = .Protected
+    volatile.resources.propellant_g = 4_600
+    volatile.substate = 0
+    volatile.ret.step = 0
+    let before = volatile.clone()
+    let (unchanged, error) = reject_code(move volatile, 51, 0)
+    assert error is .IllegalForPhase
+    assert unchanged == before
+}
+
+test "every ending and debrief cause is reachable" {
+    let complete = full_objectives_mission(42)
+    assert complete.ending is .CompleteSuccess
+    assert complete.debrief.cause is .FullObjectivesPreserved
+    assert complete.debrief.safety > 0
+    assert complete.debrief.science > 0
+
+    let qualified = safe_mission(42)
+    assert qualified.ending is .QualifiedSuccess
+    assert qualified.debrief.cause is .MarginsReduced
+
+    let aborted = new_session(42)
+    let aborted = must(move aborted, 9, 0)
+    let aborted = must(move aborted, 10, 0)
+    let aborted = must(move aborted, 11, 0)
+    let aborted = must(move aborted, 56, 0)
+    assert aborted.ending is .SafePartial
+    assert aborted.debrief.cause is .SafeAbort
+
+    let isolated = landed(42, 6)
+    isolated.phase = .AirlockEvent
+    isolated.substate = 1
+    isolated.pending_event = .AirlockSealContamination
+    isolated.airlock.pressure_kpa = 60
+    let isolated = must(move isolated, 48, 0)
+    let isolated = finish_return(move isolated)
+    assert isolated.ending is .SafePartial
+    assert isolated.debrief.cause is .AirlockIsolated
+
+    let failure = new_session(42)
+    failure.phase = .EarthReturn
+    failure.substate = 4
+    failure.ret.step = 4
+    failure.landing_completed = true
+    failure.resources.crew_bp = 500
+    let failure = must(move failure, 55, 0)
+    assert failure.ending is .MissionFailure
+    assert failure.debrief.cause is .CrewLoss
+}
+
+test "invalid actions, parameters, and stale revisions fail closed" {
+    let session = new_session(7)
+    let before = session.clone()
+    let (unchanged, error) = reject_code(move session, 0, 0)
+    assert error is .InvalidAction
+    assert unchanged == before
+    let (unchanged, error) = reject_code(move unchanged, 57, 0)
+    assert error is .InvalidAction
+    assert unchanged == before
+    let (unchanged, error) = reject_code(move unchanged, 128, 0)
+    assert error is .InvalidAction
+    assert unchanged == before
+    let (unchanged, error) = reject_code(move unchanged, 1, 1)
+    assert error is .InvalidParameter
+    assert unchanged == before
+    let (unchanged, error) = reject_code(move unchanged, 13, 101)
+    assert error is .InvalidParameter
+    assert unchanged == before
+    let (unchanged, error) = reject_code(move unchanged, 33, 0)
+    assert error is .IllegalForPhase
+    assert unchanged == before
+
+    let command = Command { expected_revision: 1, action_code: 1, parameter: 0 }
+    match apply(move unchanged, command) {
+        .Rejected { session: stale, error: .StaleRevision { expected, actual } } => {
+            assert expected == 1
+            assert actual == 0
+            assert stale == before
+        }
+        _ => assert false
+    }
+    assert before.event_rng.draws == 0
+    assert before.outcome_rng.draws == 0
+}
+
+test "replay rejects invalid input and illegal commands without consuming RNG" {
+    let too_many: Vec<Command> = []
+    for i in 0..161u64 {
+        too_many.push(Command { expected_revision: i, action_code: 1, parameter: 0 })
+    }
+    match replay(1, move too_many) {
+        .Rejected { failure_code, .. } => assert failure_code == FAILURE_TOO_MANY_COMMANDS
+        .Complete(_) => assert false
+    }
+
+    let bad_action: Vec<Command> = [Command { expected_revision: 0, action_code: 57, parameter: 0 }]
+    match replay(1, move bad_action) {
+        .Rejected { failure_code, session, .. } => {
+            assert failure_code == FAILURE_INVALID_ACTION
+            assert session.revision == 0
+            assert session.event_rng.draws == 0
+        }
+        .Complete(_) => assert false
+    }
+
+    let bad_parameter: Vec<Command> = [Command { expected_revision: 0, action_code: 13, parameter: 101 }]
+    match replay(1, move bad_parameter) {
+        .Rejected { failure_code, .. } => assert failure_code == FAILURE_INVALID_PARAMETER
+        .Complete(_) => assert false
+    }
+
+    let illegal: Vec<Command> = [Command { expected_revision: 0, action_code: 33, parameter: 0 }]
+    match replay(1, move illegal) {
+        .Rejected { failure_code, session, .. } => {
+            assert failure_code == FAILURE_ILLEGAL_ACTION
+            assert session.revision == 0
+            assert session.history.is_empty()
+        }
+        .Complete(_) => assert false
+    }
+}
+
+test "observe layout is exactly 64 words with reserved zero tail" {
+    let session = new_session(42)
+    let words = observation(session, 1, 0)
+    assert words[0] == 3
+    assert words[1] == 3
+    assert words[2] == 1
+    assert words[3] == 1
+    assert words[4] == 1
+    assert words[5] == 0
+    assert words[15] == 90_000
+    assert words[16] == 14
+    for i in 56..64 {
+        assert words[i] == 0
+    }
+    let digest = state_digest(session)
+    assert words[37] == digest_low(digest)
+    assert words[38] == digest_high(digest)
+    let legal = legal_words(session)
+    assert legal[0] == 10
+    assert legal.len() == 11
+    assert legal[1] == 1
+    assert legal[9] == 9
+    assert legal[10] == 56
+    let history = history_words(session)
+    assert history.len() == 1
+    assert history[0] == 0
+}
+
+test "history records and observe digest are exact for a replay" {
+    let session = safe_mission(99)
+    let words = observation(session, 1, 0)
+    assert words[3] == 1
+    assert words[4] == 10
+    assert words[32] == 2
+    assert words[37] == digest_low(state_digest(session))
+    assert words[38] == digest_high(state_digest(session))
+    let history = history_words(session)
+    assert history[0].to_u64() == session.revision
+    assert history.len() == 1 + session.revision * 8
+    let last = session.history[session.history.len() - 1]
+    assert last.sequence == session.revision
+    assert last.digest_after == state_digest(session)
+    assert history[history.len() - 1] == digest_low(state_digest(session))
+    assert history[history.len() - 3] == word_u32(session.resources.reserve_gas_g)
+    assert history[history.len() - 2] == word_u32(session.resources.propellant_g)
+    for record in session.history {
+        assert record.digest_after != 0
+    }
+}
+
+test "same seed and command log replay identically" (seed: u64) {
+    let left = safe_mission(seed)
+    let right = safe_mission(seed)
+    assert left == right
+    assert state_digest(left) == state_digest(right)
+    let left_words = observation(left, 1, 0)
+    let right_words = observation(right, 1, 0)
+    assert left_words == right_words
+}
+
+test "256 seeds keep a survivable bounded mission" {
+    let seed_base: u64 = 0x1234_5678_9abc_de00
+    for i in 0..256u64 {
+        let seed = seed_base | i
+        let session = safe_mission(seed)
+        assert session.phase is .Debrief
+        assert session.ending is .QualifiedSuccess
+        assert session.revision <= 160
+        assert session.history.len() == session.revision
+        assert session.resources.reserve_gas_g <= 12_000
+        assert session.resources.propellant_g <= 18_000
+        assert session.resources.hardware_bp <= 10_000
+        assert session.resources.crew_bp <= 10_000
+        assert session.resources.suit_oxygen_g <= 8_300
+        assert session.resources.suit_energy_wh <= 2_550
+    }
+}
+test "EVA return table matches the authoritative grid shortest paths" {
+    let inf: u64 = 1_000_000_000
+    let expected_o: [u64; 63] = [inf; 63]
+    let expected_e: [u64; 63] = [inf; 63]
+    let start = (LANDER_Y * EVA_WIDTH + LANDER_X).to_u64()
+    expected_o[start] = 0
+    expected_e[start] = 0
+    for _ in 0..63u64 {
+        for cy in 0..EVA_HEIGHT {
+            for cx in 0..EVA_WIDTH {
+                if eva_blocked(cx, cy) { continue }
+                let idx = (cy * EVA_WIDTH + cx).to_u64()
+                let best_o = expected_o[idx]
+                let best_e = expected_e[idx]
+                let terrain = eva_terrain_class(cx, cy)
+                if cx > 0 && !eva_blocked(cx - 1, cy) {
+                    let nidx = (cy * EVA_WIDTH + (cx - 1)).to_u64()
+                    let no = expected_o[nidx] + terrain_oxygen_cost(terrain)
+                    let ne = expected_e[nidx] + terrain_energy_cost(terrain)
+                    if no < best_o { expected_o[idx] = no }
+                    if ne < best_e { expected_e[idx] = ne }
+                }
+                if cx + 1 < EVA_WIDTH && !eva_blocked(cx + 1, cy) {
+                    let nidx = (cy * EVA_WIDTH + (cx + 1)).to_u64()
+                    let no = expected_o[nidx] + terrain_oxygen_cost(terrain)
+                    let ne = expected_e[nidx] + terrain_energy_cost(terrain)
+                    if no < best_o { expected_o[idx] = no }
+                    if ne < best_e { expected_e[idx] = ne }
+                }
+                if cy > 0 && !eva_blocked(cx, cy - 1) {
+                    let nidx = ((cy - 1) * EVA_WIDTH + cx).to_u64()
+                    let no = expected_o[nidx] + terrain_oxygen_cost(terrain)
+                    let ne = expected_e[nidx] + terrain_energy_cost(terrain)
+                    if no < best_o { expected_o[idx] = no }
+                    if ne < best_e { expected_e[idx] = ne }
+                }
+                if cy + 1 < EVA_HEIGHT && !eva_blocked(cx, cy + 1) {
+                    let nidx = ((cy + 1) * EVA_WIDTH + cx).to_u64()
+                    let no = expected_o[nidx] + terrain_oxygen_cost(terrain)
+                    let ne = expected_e[nidx] + terrain_energy_cost(terrain)
+                    if no < best_o { expected_o[idx] = no }
+                    if ne < best_e { expected_e[idx] = ne }
+                }
+            }
+        }
+    }
+    for cy in 0..EVA_HEIGHT {
+        for cx in 0..EVA_WIDTH {
+            if eva_blocked(cx, cy) { continue }
+            let idx = (cy * EVA_WIDTH + cx).to_u64()
+            let costs = eva_return_costs(cx, cy)
+            assert costs.0 == expected_o[idx]
+            assert costs.1 == expected_e[idx]
+        }
+    }
+    assert eva_return_costs(LANDER_X, LANDER_Y) == (0, 0)
+    assert eva_return_costs(SAMPLE_X, SAMPLE_Y) == (780, 205)
+    assert eva_return_costs(RELAY_X, RELAY_Y) == (2_120, 570)
+    assert eva_return_costs(VOLATILE_X, VOLATILE_Y) == (1_220, 325)
+}
+
+test "post-EVA seal contamination integrates with ingress and airlock response" {
+    let found = false
+    for seed in 0..32u64 {
+        let session = landed(seed, 6)
+        session.plan.pressure = .AcceptOperatingLimit
+        session.plan.cargo = .VolatilesInstrument
+        session.seal_defect_remaining = true
+        let session = eva_sample_return(move session)
+        if session.phase is .AirlockEvent {
+            found = true
+            assert session.substate == 1
+            assert session.pending_event is .AirlockSealContamination
+            assert session.airlock.pressure_kpa == 60
+            assert session.eva.objectives & 32 != 0
+            let legal = legal_words(session)
+            assert legal.contains(47)
+            assert legal.contains(48)
+            assert legal.contains(49)
+            assert legal.contains(50)
+            let session = must(move session, 47, 100)
+            assert session.phase is .Ascent
+            assert session.pending_event is .None
+            assert session.eva.objectives & 16 != 0
+            assert session.airlock.pressure_kpa == 101
+            let session = finish_return(move session)
+            assert session.phase is .Debrief
+            assert !(session.ending is .MissionFailure)
+            break
+        }
+    }
+    assert found
+}
+
+test "return_to_lander requires an objective and ingress requires the lander" {
+    let session = landed(41, 5)
+    let session = eva_begin(move session)
+    let before = session.clone()
+    let (unchanged, error) = reject_code(move session, 45, 0)
+    assert error is .IllegalForPhase
+    assert unchanged == before
+    let session = unchanged
+    let session = eva_to_sample(move session)
+    let session = must(move session, 41, 100)
+    let session = must(move session, 39, 0)
+    let session = must(move session, 39, 0)
+    let session = must(move session, 40, 0)
+    let session = must(move session, 40, 0)
+    assert session.eva.x == LANDER_X && session.eva.y == LANDER_Y
+    let session = must(move session, 45, 0)
+    assert session.substate == 2
+    assert session.eva.objectives & 8 != 0
+    let session = must(move session, 46, 0)
+    assert session.eva.objectives & 32 != 0
+    assert session.phase is .Ascent || session.phase is .AirlockEvent
+}

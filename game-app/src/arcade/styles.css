@@ -1,0 +1,35 @@
+@import "../tokens.css";
+:root { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--paper); background: var(--field); color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: var(--field); overscroll-behavior: none; }
+#arcade-root { position: fixed; inset: 0; }
+#arcade-root canvas { display: block; touch-action: none; }
+.sr-only { position: absolute !important; width: 1px !important; height: 1px !important; margin: -1px !important; padding: 0 !important; overflow: hidden !important; clip: rect(0,0,0,0) !important; white-space: nowrap !important; border: 0 !important; }
+.arcade-chrome { position: fixed; z-index: 20; top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); display: flex; gap: 6px; }
+.arcade-chrome button, .arcade-actions summary, .arcade-actions-panel button, .arcade-pause-card button {
+  min-height: 32px; padding: 4px 10px; font: 11px/1 ui-monospace, Menlo, monospace; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--paper); background: rgba(2,3,4,.72); border: 1px solid var(--rule); border-radius: 4px; cursor: pointer;
+}
+.arcade-chrome button:hover, .arcade-actions summary:hover, .arcade-actions-panel button:hover:not(:disabled) { border-color: var(--paper); }
+.arcade-chrome button { opacity: .7; } .arcade-chrome button:hover, .arcade-chrome button:focus-visible { opacity: 1; }
+.arcade-actions { position: fixed; z-index: 20; left: max(8px, env(safe-area-inset-left)); bottom: max(8px, env(safe-area-inset-bottom)); max-width: min(520px, calc(100vw - 16px)); }
+.arcade-actions summary { display: inline-flex; align-items: center; list-style: none; opacity: .65; }
+.arcade-actions summary:hover, .arcade-actions[open] summary, .arcade-actions summary:focus-visible { opacity: 1; }
+.arcade-actions[open] summary { margin-bottom: 6px; }
+.arcade-actions-panel { max-height: 55dvh; overflow: auto; padding: 12px; background: rgba(13,15,18,.97); border: 1px solid var(--rule); font-size: 12px; color: var(--dim); line-height: 1.5; }
+.arcade-action-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
+.arcade-actions-panel button { text-align: left; text-transform: none; letter-spacing: 0; }
+.arcade-actions-panel button:disabled { opacity: .4; cursor: not-allowed; }
+.arcade-pause-overlay { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(2,3,4,.72); backdrop-filter: blur(2px); }
+.arcade-pause-overlay[hidden] { display: none; }
+.arcade-pause-card { text-align: center; padding: 28px 40px; background: var(--dossier); border: 1px solid var(--rule); }
+.arcade-pause-card h2 { margin: 0 0 6px; font: 28px ui-serif, Georgia, serif; letter-spacing: .3em; text-transform: uppercase; }
+.arcade-pause-menu { display: grid; gap: 8px; min-width: 240px; }
+.arcade-pause-menu button { min-height: 40px; }
+.arcade-pause-menu button:focus, .arcade-pause-menu button:focus-visible { outline: none; border-color: var(--red, #d9483b); background: #141619;
+  box-shadow: -4px 0 0 -1px var(--red, #d9483b), 4px 0 0 -1px var(--red, #d9483b), 0 3px 0 -1px #ff7567, 0 0 14px rgba(217,72,59,.35); }
+.arcade-actions-panel button[aria-current="true"] { border-color: var(--red, #d9483b); box-shadow: inset 3px 0 0 var(--red, #d9483b); }
+.arcade-pause-card p { margin: 0 0 16px; color: var(--dim); font-size: 12px; }
+:focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
+.noscript { position: fixed; inset: 20px; z-index: 60; background: var(--dossier); padding: 24px; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

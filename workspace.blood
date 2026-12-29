@@ -1,0 +1,4 @@
+Workspace {
+    members: ["game-core", "game-core-v3"]
+    toolchain: "0.0.25"
+}
