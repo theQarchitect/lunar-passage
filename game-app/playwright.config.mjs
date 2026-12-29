@@ -8,7 +8,7 @@ export default defineConfig({
   testDir: path.join(here, "../web/test"),
   testMatch: [
     "play-e2e.test.mjs", "play-keyboard.test.mjs", "play-save.test.mjs",
-    "play-branches.test.mjs", "play-fuzz.test.mjs", "arcade-*.test.mjs",
+    "play-branches.test.mjs", "play-fuzz.test.mjs", "arcade-keyboard.test.mjs", "arcade-playthrough.test.mjs",
   ],
   outputDir: path.join(here, "test-results/playwright"),
   timeout: 300_000,

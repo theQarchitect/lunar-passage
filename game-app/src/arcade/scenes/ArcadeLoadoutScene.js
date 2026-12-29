@@ -25,7 +25,7 @@ export class ArcadeLoadoutScene extends Phaser.Scene {
     const logo = this.add.image(14, 14, "qompute-lockup").setOrigin(0).setDepth(10);
     logo.setScale((compact ? 52 : 68) / logo.width);
     this.add.text(w / 2, compact ? 86 : 96, "CHOOSE YOUR LOADOUT", { fontFamily: FONT.serif, fontSize: `${compact ? 24 : 36}px`, color: "#f0eadc" }).setOrigin(0.5).setDepth(10).setStyle({ letterSpacing: 6 });
-    this.add.text(w / 2, compact ? 114 : 134, "ARROW KEYS TO CHOOSE · ENTER TO CONFIRM · OR TAP A CARD", { fontFamily: FONT.mono, fontSize: "12px", color: "#aaa59a" }).setOrigin(0.5).setDepth(10);
+    this.add.text(w / 2, compact ? 114 : 134, compact ? "ARROWS CHOOSE · ENTER CONFIRM · OR TAP" : "ARROW KEYS TO CHOOSE · ENTER TO CONFIRM · OR TAP A CARD", { fontFamily: FONT.mono, fontSize: "12px", color: "#aaa59a", align: "center", wordWrap: { width: w - 24 } }).setOrigin(0.5).setDepth(10);
     this.cards = [];
     const top = compact ? 140 : 170;
     const gap = 14;

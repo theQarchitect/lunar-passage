@@ -54,6 +54,7 @@ export class ArcadeEvaScene extends Phaser.Scene {
 
     this.buildWorld();
     this.buildHud();
+    this.layoutButtons();
     this.buildInput();
 
     const state = this.controller.state;
@@ -154,6 +155,15 @@ export class ArcadeEvaScene extends Phaser.Scene {
     this.layoutButtons = () => {
       const w = this.scale.width;
       const h = this.scale.height;
+      if (w < 560) {
+        // Narrow / touch: one right-hand column, clear of the left virtual stick and the screen edges.
+        const x = w - 118;
+        this.workButton.setPosition(x, h - 152);
+        this.cleanButton.setPosition(x, h - 100);
+        this.returnButton.setPosition(x, h - 48);
+        this.eventText.setPosition(w / 2, h - 236).setWordWrapWidth(w - 32);
+        return;
+      }
       this.workButton.setPosition(w / 2, h - 96);
       this.cleanButton.setPosition(w / 2 - 140, h - 44);
       this.returnButton.setPosition(w / 2 + 140, h - 44);
@@ -446,13 +456,19 @@ export class ArcadeEvaScene extends Phaser.Scene {
     const off = this.pos[other] - mid;
     if (Math.abs(off) > DOOR) {
       clampEdge();
-      this.pos[other] += Math.sign(-off) * Math.min(Math.abs(off) - DOOR, Math.abs(delta) * 0.9); // glide toward the lane
+      this.pos[other] += Math.sign(-off) * Math.min(Math.abs(off) - DOOR * 0.85, Math.abs(delta) * 0.9); // glide toward the lane (overshoot margin avoids stalling on the lane edge)
       return;
     }
     const move = MOVE_BY_DELTA[`${target.x - a.x},${target.y - a.y}`];
     const origin = { x: this.pos.x, y: this.pos.y };
     const result = this.tryMove(move);
-    if (result.accepted) { this.pos[axis] = next; this.ui.setFeedback(""); return; }
+    if (result.accepted) {
+      // Land inside the new cell: otherwise a short step (slow frame) can re-cross the boundary and spend a second Blood turn.
+      const nlo = (idx + sign) * CELL;
+      this.pos[axis] = clamp(next, nlo + 6, nlo + CELL - 6);
+      this.ui.setFeedback("");
+      return;
+    }
     // Blood refused: bump against the boundary then snap back to the authoritative cell centre.
     clampEdge();
     const c = center(a.x, a.y);

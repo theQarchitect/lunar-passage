@@ -24,6 +24,7 @@ export class ArcadeAirlockScene extends Phaser.Scene {
     this.audio = this.registry.get("audio");
     this.alive = true;
     this.locked = false;
+    this.promptOpen = false; // must be a real boolean: menu.js treats undefined as 'navigation on' and would swallow SPACE/arrows
     this.held = new Set();
     this.selected = 0;
     this.dirt = [1, 1, 1, 1]; // presentation-only contamination per seal segment (1 dirty .. 0 clean)
@@ -41,7 +42,7 @@ export class ArcadeAirlockScene extends Phaser.Scene {
     this.bg = this.add.graphics().setDepth(0);
     this.g = this.add.graphics().setDepth(10);
     this.fg = this.add.graphics().setDepth(20);
-    this.hudText = this.add.text(0, 0, "", { fontFamily: FONT, fontSize: "12px", color: "#aaa59a", lineSpacing: 5 }).setDepth(30);
+    this.hudText = this.add.text(0, 0, "", { fontFamily: FONT, fontSize: "12px", color: "#aaa59a", lineSpacing: 5, backgroundColor: "rgba(7,8,10,0.78)", padding: { x: 6, y: 4 } }).setDepth(30);
     this.statusText = this.add.text(0, 0, "", { fontFamily: FONT, fontSize: "13px", color: PAPER_CSS, align: "center", backgroundColor: "rgba(2,3,4,0.8)", padding: { x: 10, y: 6 } }).setOrigin(0.5).setDepth(31);
     this.segLabel = this.add.text(0, 0, "", { fontFamily: FONT, fontSize: "11px", color: RED_CSS }).setOrigin(0.5).setDepth(31);
     this.layout();
@@ -229,7 +230,7 @@ export class ArcadeAirlockScene extends Phaser.Scene {
     if (this.promptOpen) items.push({ id: "airlock.back", label: "BACK TO SCRUBBING", onSelect: () => this.closePrompt() });
     const n = Math.max(1, items.length);
     this.menu = createMenu(this, {
-      items, x: width / 2, y: height - 100, layout: "horizontal", width: Math.min(width - 20, 215 * n), navigation: this.promptOpen,
+      items, x: width / 2, y: height - 100, layout: "horizontal", width: Math.min(width - 20, 215 * n), navigation: Boolean(this.promptOpen),
       hintPlacement: "below", extraActions: this.extraActions(),
     });
     if (this.promptOpen) this.menu.setFocus(Math.min(focus, items.length - 1), { silent: true });
@@ -388,9 +389,9 @@ export class ArcadeAirlockScene extends Phaser.Scene {
         g.strokePath();
       }
     });
-    const sel = (this.selected - 1) * (Math.PI / 2);
+    // Fixed slot above the ring: placed next to the bottom/side seals the label ran into the status line and buttons.
     this.segLabel.setText(`${SEGMENTS[this.selected]} · ${Math.round((1 - this.dirt[this.selected]) * 100)}% CLEAN`)
-      .setPosition(this.cx + Math.cos(sel) * R * 1.3, this.cy + Math.sin(sel) * R * 1.3);
+      .setPosition(this.cx, Math.max(112, this.cy - R * 1.3));
     // leak puffs
     for (const l of this.leaks) {
       fg.fillStyle(NOIR.paper, l.life * 0.55);

@@ -181,7 +181,7 @@ export class ArcadeReturnScene extends Phaser.Scene {
     this.sea.setSize(W, 170);
     this.titleText.setPosition(W / 2, 100);
     this.subText.setPosition(W / 2, 122).setWordWrapWidth(Math.min(600, W - 40));
-    this.ledger.setPosition(14, H - 20);
+    this.ledger.setPosition(W >= 760 ? 170 : 14, W >= 760 ? H - 20 : H - 56);
     this.abortText.setPosition(W - 14, H - 20);
     this.bannerText.setPosition(W / 2, H - 56).setWordWrapWidth(Math.min(720, W - 40));
     this.pauseText.setPosition(W / 2, H / 2);
@@ -322,6 +322,7 @@ export class ArcadeReturnScene extends Phaser.Scene {
 
   testAutoplay() {
     if (!this.testAllowed || !this.ready) return Promise.resolve({ ok: false, reason: "test_assist_unavailable" });
+    if (this.S.phaseCode >= 10 || (this.committing && this.stage === 4)) return Promise.resolve({ ok: true, accepted: true, stage: this.stage, phaseCode: this.S.phaseCode, alreadyDone: true });
     this.auto = true;
     if (this.stage === 2 && !this.teiScript) this.teiScript = this.makeTeiScript();
     return new Promise((resolve) => { this.autoWaiters.push(resolve); });
@@ -701,7 +702,7 @@ export class ArcadeReturnScene extends Phaser.Scene {
       if (A.alt < 500 && !this.reduced && Math.random() < 0.6) this.emit(cx + (Math.random() - 0.5) * 160, groundY - 6, (Math.random() - 0.5) * 220, -10 - Math.random() * 30, 0.9, NOIR.dim, 2);
     }
     // gauges
-    const top = 150, bh = Math.max(120, H * 0.36);
+    const top = 166, bh = Math.max(120, H * 0.36);
     this.bar(hud, 22, top, 14, bh, A.throttle, "THR", { vertical: true });
     this.bar(hud, 52, top, 14, bh, A.fuel, "FUEL", { vertical: true, danger: A.fuel < 0.2 && !this.noTimer });
     this.bar(hud, W - 190, 128, 150, 10, A.alt / PH.ASC.goalAlt, `ALT ${(A.alt / 1000).toFixed(1)} / ${(PH.ASC.goalAlt / 1000).toFixed(1)} KM`);
@@ -743,9 +744,9 @@ export class ArcadeReturnScene extends Phaser.Scene {
     // RCS puffs
     const cmd = this.rcsCmd;
     if (cmd) this.rcsPuffs(sx, sy, R.ang, cmd, sc);
-    this.bar(hud, 22, 150, 150, 10, speed / (PH.RDV.speedMax * 2), `REL RATE ${(speed / 80).toFixed(2)} M/S (MAX ${(PH.RDV.speedMax * tolM / 80).toFixed(2)})`, { limit: 0.5 * tolM, danger: bad });
-    this.bar(hud, 22, 184, 150, 10, angErr / 60, `ALIGN ${angErr.toFixed(0)}° (MAX ${(PH.RDV.angMax * tolM).toFixed(0)}°)`, { limit: (PH.RDV.angMax * tolM) / 60, danger: angErr > PH.RDV.angMax * tolM });
-    this.bar(hud, 22, 218, 150, 10, R.fuel / PH.RDV.fuel, "RCS", { danger: R.fuel < 20 && !this.noTimer });
+    this.bar(hud, 22, 172, 150, 10, speed / (PH.RDV.speedMax * 2), `REL RATE ${(speed / 80).toFixed(2)} M/S (MAX ${(PH.RDV.speedMax * tolM / 80).toFixed(2)})`, { limit: 0.5 * tolM, danger: bad });
+    this.bar(hud, 22, 206, 150, 10, angErr / 60, `ALIGN ${angErr.toFixed(0)}° (MAX ${(PH.RDV.angMax * tolM).toFixed(0)}°)`, { limit: (PH.RDV.angMax * tolM) / 60, danger: angErr > PH.RDV.angMax * tolM });
+    this.bar(hud, 22, 240, 150, 10, R.fuel / PH.RDV.fuel, "RCS", { danger: R.fuel < 20 && !this.noTimer });
     this.bar(hud, W - 190, 128, 150, 10, 1 - PH.clamp(speed / 60, 0, 1), `ORBIT MATCH ${Math.round((1 - PH.clamp(speed / 60, 0, 1)) * 100)}%`);
     this.readout.setText(`RANGE ${(dist / 10).toFixed(1)} M\nROLL ${(R.w * 57.3).toFixed(0)}°/S\nCONTACTS ${R.collisions}`);
     this.rcsCmd = null;

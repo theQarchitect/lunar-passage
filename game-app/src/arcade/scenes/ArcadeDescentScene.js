@@ -512,17 +512,19 @@ export class ArcadeDescentScene extends Phaser.Scene {
 
     // checkpoint pips
     const pipW = 26;
+    const compact = W < 720;
     const px = W / 2 - (pipW * 6 + 5 * 6) / 2;
     for (let i = 1; i <= 6; i += 1) {
       const done = i < sim.beat || this.finished;
       h.fillStyle(done ? NOIR.paper : i === sim.beat ? NOIR.red : NOIR.raised, done || i === sim.beat ? 0.95 : 0.9);
-      h.fillRect(px + (i - 1) * (pipW + 6), 100, pipW, 4);
+      h.fillRect(px + (i - 1) * (pipW + 6), compact ? 226 : 100, pipW, 4);
     }
-    this.banner.setPosition(W / 2, 108);
-    this.subBanner.setPosition(W / 2, 128).setWordWrapWidth(Math.max(260, W * 0.5));
+    // Narrow screens: telemetry (top-left, ~110 px tall) would cover the checkpoint banner, so stack the banner below it.
+    this.banner.setPosition(W / 2, compact ? 234 : 108);
+    this.subBanner.setPosition(W / 2, compact ? 254 : 128).setWordWrapWidth(compact ? W - 40 : Math.max(260, W * 0.5));
     this.bigText.setPosition(W / 2, H * 0.3);
     this.bigSub.setPosition(W / 2, H * 0.3 + 34);
-    this.abortButton.setPosition(W - 110, 150);
+    this.abortButton.setPosition(compact ? W - 92 : W - 110, compact ? 128 : 150);
 
     const pad = sim.pad;
     const dx = Math.round(sim.x - pad.x);

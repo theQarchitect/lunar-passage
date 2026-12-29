@@ -5,7 +5,7 @@ import { ArcadeUI } from "../ArcadeUI.js";
 import { createMenu } from "../menu.js";
 import { clamp } from "../constants.js";
 import { routeByPhase } from "../route.js";
-import { createButtons, createStick } from "../touch.js";
+import { createButtons, createStick, touchEnabled } from "../touch.js";
 import { Particles, PART_CENTER, Starfield, drawRock, drawRocketPart, makeRock, seeded } from "../flight/FlightArt.js";
 
 // Blood phases 2 (launch), 3 (transit), 4 (lunar approach).
@@ -90,7 +90,9 @@ export class ArcadeFlightScene extends Phaser.Scene {
     this.W = this.scale.width;
     this.H = this.scale.height;
     this.playTop = 104;
-    this.playBottom = this.H - 118;
+    // Touch: keep the choice row and waypoint strip above the virtual stick / buttons (bottom ~170 px).
+    this.touch = touchEnabled(this);
+    this.playBottom = this.H - (this.touch ? 236 : 118);
     this.midY = (this.playTop + this.playBottom) / 2;
     this.sc = clamp(this.W / 1200, 0.65, 1) * 0.9;
   }
@@ -158,7 +160,7 @@ export class ArcadeFlightScene extends Phaser.Scene {
   }
 
   layoutStrip() {
-    this.stripY = this.H - 84;
+    this.stripY = this.H - (this.touch ? 200 : 84);
     this.stripX0 = 64;
     this.stripX1 = this.W - 64;
     this.stripLabels.forEach((label, i) => label.setPosition(this.nodeX(i), this.stripY + 10));
@@ -649,8 +651,8 @@ export class ArcadeFlightScene extends Phaser.Scene {
 
   // ------------------------------------------------------ TLI sweep mini-game
   initSweep() {
-    const w = this.noTimer ? 0.12 : 0.06;
-    this.S = { pos: 0, dir: 1, speed: this.noTimer ? 0.35 : 0.85, center: lerp(0.62, 0.82, this.rng()), half: w, tries: 0, lock: 0, hit: false };
+    const w = this.noTimer ? 0.16 : 0.1;
+    this.S = { pos: 0, dir: 1, speed: this.noTimer ? 0.3 : 0.5, center: lerp(0.62, 0.82, this.rng()), half: w, tries: 0, lock: 0, hit: false };
     this.invuln = 0;
     this.gameText.setText("TRANSLUNAR INJECTION BURN");
     this.gameSub.setText("Press SPACE (or tap) when the marker is inside the burn window.");
@@ -787,7 +789,7 @@ export class ArcadeFlightScene extends Phaser.Scene {
       };
     });
     // Arrows steer the task until a resolution is ready; then they navigate the prompt.
-    this.menu = createMenu(this, { items, x: this.W / 2, y, layout: "horizontal", width: (bw + 10) * n - 10, depth: 55, hintPlacement: "below", navigation: qualityReady, itemHeight: 44 });
+    this.menu = createMenu(this, { items, x: this.W / 2, y, layout: "horizontal", width: (bw + 10) * n - 10, depth: 55, hint: false, hintPlacement: "below", navigation: qualityReady, itemHeight: 44 });
     if (!legal.length) this.gameSub.setText("No legal resolution right now. Re-checking.");
   }
   pick(d) {
